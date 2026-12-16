@@ -9,7 +9,14 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertCountEquals
@@ -157,5 +164,22 @@ class SumiComposeTest {
         )
         assertTrue(highlightedCode("val x", "kotlin", null).spanStyles.isEmpty())
         assertTrue(highlightedCode("val x", "unknown", colors).spanStyles.isEmpty())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textFollowsTheFontScale() {
+        var scale by mutableStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
+                SumiColumn("Scaled text", modifier = Modifier.testTag("doc"))
+            }
+        }
+        val normal = compose.onNodeWithTag("doc").getUnclippedBoundsInRoot().height
+        scale = 2f
+        compose.waitForIdle()
+        val large = compose.onNodeWithTag("doc").getUnclippedBoundsInRoot().height
+        assertTrue("$normal -> $large", large > normal * 1.5f)
     }
 }

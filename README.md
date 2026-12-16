@@ -125,6 +125,14 @@ scripts/build-xcframework.sh
 SUMI_LOCAL_FFI=1 swift build
 ```
 
+`SumiTheme.default` uses system fonts and colors, which follow light and
+dark mode and Increase Contrast. `.light` and `.dark` keep one look whatever
+the appearance, and `.highContrast` uses black or white text with stronger
+lines and syntax colors. On iOS, fonts and spacing follow the reader's
+Dynamic Type size, including SwiftUI's `dynamicTypeSize`; set
+`adjustsFontForContentSizeCategory` to `false` to turn that off, or call
+`theme.scaled(for:)` when you use `SumiRenderer` directly.
+
 Tables size their columns to their content. When a table is too wide,
 columns with long text wrap first, down to their longest word, and past
 that the table scrolls horizontally; the Android renderer does the same.
@@ -181,8 +189,10 @@ fun ChatMessage(reply: Flow<String>) {
   selection can span the whole message.
 - `SumiStreamState` parses on a background thread and publishes blocks as
   Compose state.
-- `SumiTheme.Light`, `SumiTheme.Dark` and `defaultSumiTheme()` set text
-  styles, colors and spacing.
+- `SumiTheme.Light`, `SumiTheme.Dark`, `SumiTheme.HighContrastLight`,
+  `SumiTheme.HighContrastDark` and `defaultSumiTheme(highContrast = ...)`
+  set text styles, colors and spacing. Text sizes are in `sp`, so they
+  follow the system font size.
 - `onTaskToggle` makes task list boxes toggleable; update the Markdown with
   `setTaskChecked`, as on Apple platforms.
 - `imageContent` draws images with the image loader of your choice, for

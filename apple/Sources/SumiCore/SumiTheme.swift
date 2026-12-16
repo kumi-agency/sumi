@@ -100,10 +100,15 @@ public struct SumiTheme: Equatable {
     }
 
     /// The default theme, using system fonts and semantic colors that adapt
-    /// to light and dark mode.
+    /// to light and dark mode and to increased contrast.
+    ///
+    /// On iOS its fonts are the body text style at the default Dynamic Type
+    /// size; the views scale them to the reader's size (see
+    /// ``scaled(for:)``).
     public static var `default`: SumiTheme {
         #if canImport(UIKit)
-        let body = UIFont.preferredFont(forTextStyle: .body)
+        let body = UIFont.preferredFont(
+            forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
         return SumiTheme(
             bodyFont: body,
             codeFont: .monospacedSystemFont(ofSize: body.pointSize * 0.88, weight: .regular),

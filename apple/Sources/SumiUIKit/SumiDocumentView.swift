@@ -39,15 +39,21 @@ public final class SumiDocumentView: UIView {
         }
     }
 
-    /// The theme. Setting it re-renders every row.
+    /// The theme, with sizes for the default Dynamic Type size. Setting it
+    /// re-renders every row.
     public var theme: SumiTheme {
-        get { renderer.theme }
-        set {
-            guard newValue != renderer.theme else { return }
-            renderer.theme = newValue
-            reloadAll()
-        }
+        didSet { applyTheme() }
     }
+
+    /// Whether fonts and spacing follow the reader's Dynamic Type size, as
+    /// set in Settings or by SwiftUI's `dynamicTypeSize`. On by default.
+    public var adjustsFontForContentSizeCategory = true {
+        didSet { applyTheme() }
+    }
+
+    /// The theme as drawn: ``theme`` scaled for the current Dynamic Type
+    /// size.
+    public var effectiveTheme: SumiTheme { renderer.theme }
 
     /// The underlying collection view, for scrolling and insets.
     public private(set) var collectionView: UICollectionView!
@@ -56,19 +62,43 @@ public final class SumiDocumentView: UIView {
     public private(set) var blocks: [Block] = []
 
     private let renderer: SumiRenderer
+    private var appliedSizeCategory: UIContentSizeCategory?
+    private var sizeObserver: NSObjectProtocol?
     private var items: [UInt64: SumiItem] = [:]
     private var dataSource: UICollectionViewDiffableDataSource<Int, UInt64>!
 
     public init(frame: CGRect = .zero, theme: SumiTheme = .default) {
+        self.theme = theme
         renderer = SumiRenderer(theme: theme)
         super.init(frame: frame)
         setUp()
     }
 
     public required init?(coder: NSCoder) {
+        theme = .default
         renderer = SumiRenderer()
         super.init(coder: coder)
         setUp()
+    }
+
+    deinit {
+        if let sizeObserver { NotificationCenter.default.removeObserver(sizeObserver) }
+    }
+
+    /// Renders with ``theme`` scaled for the current Dynamic Type size.
+    private func applyTheme() {
+        appliedSizeCategory = traitCollection.preferredContentSizeCategory
+        let effective = adjustsFontForContentSizeCategory ? theme.scaled(for: traitCollection) : theme
+        guard effective != renderer.theme else { return }
+        renderer.theme = effective
+        reloadAll()
+    }
+
+    override public func layoutSubviews() {
+        if traitCollection.preferredContentSizeCategory != appliedSizeCategory {
+            applyTheme()
+        }
+        super.layoutSubviews()
     }
 
     private func imageDidLoad(_ url: String) {
@@ -156,6 +186,14 @@ public final class SumiDocumentView: UIView {
             return section
         }
         renderer.images.onLoad = { [weak self] url in self?.imageDidLoad(url) }
+        sizeObserver = NotificationCenter.default.addObserver(
+            forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.setNeedsLayout() }
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: SumiDocumentView, _) in
+                view.setNeedsLayout()
+            }
+        }
         collectionView = UICollectionView(frame: bounds, collectionViewLayout: layout)
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .clear
@@ -164,14 +202,14 @@ public final class SumiDocumentView: UIView {
 
         let text = UICollectionView.CellRegistration<SumiTextCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
-            cell.configure(item, theme: self.theme, onLinkTap: self.onLinkTap) { [weak self] task in
+            cell.configure(item, theme: self.renderer.theme, onLinkTap: self.onLinkTap) { [weak self] task in
                 self?.onTaskToggle?(task.itemId, task.index, !task.checked)
             }
             cell.tasksEnabled = self.onTaskToggle != nil
         }
         let code = UICollectionView.CellRegistration<SumiCodeCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
-            cell.configure(item, theme: self.theme) { [weak self] code, language in
+            cell.configure(item, theme: self.renderer.theme) { [weak self] code, language in
                 if let handler = self?.onCodeCopy {
                     handler(code, language)
                 } else {
@@ -181,15 +219,15 @@ public final class SumiDocumentView: UIView {
         }
         let rule = UICollectionView.CellRegistration<SumiRuleCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
-            cell.configure(item, theme: self.theme)
+            cell.configure(item, theme: self.renderer.theme)
         }
         let table = UICollectionView.CellRegistration<SumiTableCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
-            cell.configure(item, theme: self.theme, onLinkTap: self.onLinkTap)
+            cell.configure(item, theme: self.renderer.theme, onLinkTap: self.onLinkTap)
         }
         let image = UICollectionView.CellRegistration<SumiImageCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id], case .image(let info) = item.kind else { return }
-            cell.configure(item, image: self.renderer.images.image(for: info.url), theme: self.theme) { [weak self] in
+            cell.configure(item, image: self.renderer.images.image(for: info.url), theme: self.renderer.theme) { [weak self] in
                 guard let self else { return }
                 if let handler = self.onImageTap, let url = URL(string: info.url) {
                     handler(url, info.alt)

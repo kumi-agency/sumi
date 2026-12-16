@@ -16,8 +16,10 @@ import androidx.compose.ui.unit.sp
 /**
  * Text styles, colors and spacing used by the Sumi composables.
  *
- * Start from [Light], [Dark] or [defaultSumiTheme] and change what you need
- * with `copy`. Sizes are in `sp`, so they follow the system font scale.
+ * Start from [Light], [Dark], [HighContrastLight], [HighContrastDark] or
+ * [defaultSumiTheme] and change what you need with `copy`. Text sizes are in
+ * `sp`, so they follow the system font size, including Android 14's
+ * nonlinear scaling of large text.
  */
 @Immutable
 data class SumiTheme(
@@ -98,12 +100,45 @@ data class SumiTheme(
             ruleColor = Color(0x29FFFFFF),
             syntaxColors = SumiSyntaxColors.Dark,
         )
+
+        /** Black text with stronger lines and syntax colors, for light backgrounds. */
+        val HighContrastLight = Light.copy(
+            textColor = Color.Black,
+            secondaryTextColor = Color(0xFF3C3C43),
+            linkColor = Color(0xFF0040DD),
+            codeBackgroundColor = Color(0x1A000000),
+            quoteBarColor = Color(0xA6000000),
+            ruleColor = Color(0x8C000000),
+            syntaxColors = SumiSyntaxColors.HighContrastLight,
+        )
+
+        /** White text with stronger lines and syntax colors, for dark backgrounds. */
+        val HighContrastDark = Dark.copy(
+            textColor = Color.White,
+            secondaryTextColor = Color(0xFFD1D1D6),
+            linkColor = Color(0xFF9CC2FF),
+            codeBackgroundColor = Color(0x1AFFFFFF),
+            quoteBarColor = Color(0xA6FFFFFF),
+            ruleColor = Color(0x8CFFFFFF),
+            syntaxColors = SumiSyntaxColors.HighContrastDark,
+        )
     }
 }
 
-/** [SumiTheme.Dark] when the system is in dark mode, otherwise [SumiTheme.Light]. */
+/**
+ * [SumiTheme.Dark] when the system is in dark mode, otherwise [SumiTheme.Light],
+ * or their high contrast versions when [highContrast] is set.
+ */
 @Composable
-fun defaultSumiTheme(): SumiTheme = if (isSystemInDarkTheme()) SumiTheme.Dark else SumiTheme.Light
+fun defaultSumiTheme(highContrast: Boolean = false): SumiTheme {
+    val dark = isSystemInDarkTheme()
+    return when {
+        highContrast && dark -> SumiTheme.HighContrastDark
+        highContrast -> SumiTheme.HighContrastLight
+        dark -> SumiTheme.Dark
+        else -> SumiTheme.Light
+    }
+}
 
 /**
  * Colors of the token kinds of highlighted code. A kind whose color is
@@ -139,15 +174,15 @@ data class SumiSyntaxColors(
     companion object {
         /** Colors for light backgrounds. */
         val Light = SumiSyntaxColors(
-            keyword = Color(0xFFAD3DA4),
+            keyword = Color(0xFFA73B9F),
             type = Color(0xFF703DAA),
             constant = Color(0xFF3E2FB0),
             string = Color(0xFFC41A16),
             number = Color(0xFF1C00CF),
-            comment = Color(0xFF6E7781),
+            comment = Color(0xFF626B75),
             function = Color(0xFF326D74),
             attribute = Color(0xFF8A4C08),
-            variable = Color(0xFF2E7D32),
+            variable = Color(0xFF2C7930),
             property = Color(0xFF326D74),
         )
 
@@ -163,6 +198,34 @@ data class SumiSyntaxColors(
             attribute = Color(0xFFFFA14F),
             variable = Color(0xFF8BD17C),
             property = Color(0xFF78C2B3),
+        )
+
+        /** Darker colors for light backgrounds, for more contrast. */
+        val HighContrastLight = SumiSyntaxColors(
+            keyword = Color(0xFF91005E),
+            type = Color(0xFF5A2D9E),
+            constant = Color(0xFF2E1F9E),
+            string = Color(0xFF960F0C),
+            number = Color(0xFF0A3AB9),
+            comment = Color(0xFF4A4A4F),
+            function = Color(0xFF1A5156),
+            attribute = Color(0xFF6E3A00),
+            variable = Color(0xFF18551D),
+            property = Color(0xFF1A5156),
+        )
+
+        /** Lighter colors for dark backgrounds, for more contrast. */
+        val HighContrastDark = SumiSyntaxColors(
+            keyword = Color(0xFFFF8AC4),
+            type = Color(0xFFE2C8FF),
+            constant = Color(0xFFC7B3FF),
+            string = Color(0xFFFF9E91),
+            number = Color(0xFFF5E08C),
+            comment = Color(0xFFC7C7CC),
+            function = Color(0xFF8FE0D0),
+            attribute = Color(0xFFFFB870),
+            variable = Color(0xFFA5E89A),
+            property = Color(0xFF8FE0D0),
         )
     }
 }

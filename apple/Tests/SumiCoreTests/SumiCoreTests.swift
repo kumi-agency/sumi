@@ -330,6 +330,21 @@ final class SumiCoreTests: XCTestCase {
                        theme.textColor)
     }
 
+    func testThemePresets() throws {
+        XCTAssertEqual(SumiTheme.highContrast, SumiTheme.highContrast)
+        XCTAssertNotEqual(SumiTheme.light, SumiTheme.dark)
+        XCTAssertNotEqual(SumiTheme.light.textColor, SumiTheme.highContrast.textColor)
+        XCTAssertEqual(SumiTheme.dark.syntaxColors, .dark)
+        // Presets keep the default fonts, so Dynamic Type scales them alike.
+        XCTAssertEqual(SumiTheme.light.bodyFont, SumiTheme.default.bodyFont)
+
+        // Presets are drawn as other themes are.
+        let blocks = parse(markdown: "```rust\nfn main() {}\n```", options: nil).blocks
+        let text = try XCTUnwrap(SumiRenderer(theme: .dark).items(for: blocks).first).text
+        XCTAssertEqual(text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? PlatformColor,
+                       SumiSyntaxColors.dark.keyword)
+    }
+
     private static func makeImage() -> PlatformImage {
         let size = CGSize(width: 20, height: 10)
         #if canImport(UIKit)
