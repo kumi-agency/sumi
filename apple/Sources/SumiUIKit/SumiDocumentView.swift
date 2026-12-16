@@ -95,8 +95,9 @@ public final class SumiDocumentView: UIView {
     private static func reuseIdentifier(_ kind: SumiItem.Kind) -> Int {
         switch kind {
         case .text: return 0
-        case .code, .table: return 1
+        case .code: return 1
         case .rule: return 2
+        case .table: return 3
         }
     }
 
@@ -137,11 +138,16 @@ public final class SumiDocumentView: UIView {
             guard let self, let item = self.items[id] else { return }
             cell.configure(item, theme: self.theme)
         }
+        let table = UICollectionView.CellRegistration<SumiTableCell, UInt64> { [weak self] cell, _, id in
+            guard let self, let item = self.items[id] else { return }
+            cell.configure(item, theme: self.theme, onLinkTap: self.onLinkTap)
+        }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] view, indexPath, id in
             let kind = self?.items[id]?.kind ?? .text
             switch Self.reuseIdentifier(kind) {
             case 1: return view.dequeueConfiguredReusableCell(using: code, for: indexPath, item: id)
             case 2: return view.dequeueConfiguredReusableCell(using: rule, for: indexPath, item: id)
+            case 3: return view.dequeueConfiguredReusableCell(using: table, for: indexPath, item: id)
             default: return view.dequeueConfiguredReusableCell(using: text, for: indexPath, item: id)
             }
         }
@@ -170,27 +176,59 @@ private func layoutQuoteBars(_ bars: inout [UIView], in view: UIView, item: Sumi
     }
 }
 
-final class SumiTextCell: UICollectionViewCell, UITextViewDelegate {
-    private let textView = UITextView(usingTextLayoutManager: true)
+/// Routes link taps in a text view to the document's handler.
+final class SumiLinkHandler: NSObject, UITextViewDelegate {
+    var onLinkTap: ((URL) -> Void)?
+
+    func textView(
+        _ textView: UITextView,
+        shouldInteractWith url: URL,
+        in characterRange: NSRange,
+        interaction: UITextItemInteraction
+    ) -> Bool {
+        guard let onLinkTap else { return true }
+        if interaction == .invokeDefaultAction { onLinkTap(url) }
+        return false
+    }
+
+    @available(iOS 17.0, *)
+    func textView(
+        _ textView: UITextView,
+        primaryActionFor textItem: UITextItem,
+        defaultAction: UIAction
+    ) -> UIAction? {
+        guard let onLinkTap, case .link(let url) = textItem.content else { return defaultAction }
+        return UIAction { _ in onLinkTap(url) }
+    }
+}
+
+/// A read-only TextKit 2 text view with no insets, as used by every row.
+func makeSumiTextView() -> UITextView {
+    let textView = UITextView(usingTextLayoutManager: true)
+    textView.isEditable = false
+    textView.isSelectable = true
+    textView.isScrollEnabled = false
+    textView.backgroundColor = .clear
+    textView.textContainerInset = .zero
+    textView.textContainer.lineFragmentPadding = 0
+    textView.dataDetectorTypes = []
+    textView.adjustsFontForContentSizeCategory = false
+    return textView
+}
+
+final class SumiTextCell: UICollectionViewCell {
+    private let textView = makeSumiTextView()
     private let markerLabel = UILabel()
+    private let links = SumiLinkHandler()
     private var bars: [UIView] = []
     private var item: SumiItem?
     private var theme = SumiTheme.default
-    private var onLinkTap: ((URL) -> Void)?
     private var leading: NSLayoutConstraint!
     private var top: NSLayoutConstraint!
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.isScrollEnabled = false
-        textView.backgroundColor = .clear
-        textView.textContainerInset = .zero
-        textView.textContainer.lineFragmentPadding = 0
-        textView.dataDetectorTypes = []
-        textView.adjustsFontForContentSizeCategory = false
-        textView.delegate = self
+        textView.delegate = links
         textView.translatesAutoresizingMaskIntoConstraints = false
         markerLabel.translatesAutoresizingMaskIntoConstraints = false
         markerLabel.textAlignment = .right
@@ -214,7 +252,7 @@ final class SumiTextCell: UICollectionViewCell, UITextViewDelegate {
     func configure(_ item: SumiItem, theme: SumiTheme, onLinkTap: ((URL) -> Void)?) {
         self.item = item
         self.theme = theme
-        self.onLinkTap = onLinkTap
+        links.onLinkTap = onLinkTap
         leading.constant = CGFloat(item.indent) * theme.indentWidth
         top.constant = item.spacingBefore
         textView.linkTextAttributes = [.foregroundColor: theme.linkColor]
@@ -229,27 +267,6 @@ final class SumiTextCell: UICollectionViewCell, UITextViewDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         if let item { layoutQuoteBars(&bars, in: contentView, item: item, theme: theme) }
-    }
-
-    func textView(
-        _ textView: UITextView,
-        shouldInteractWith url: URL,
-        in characterRange: NSRange,
-        interaction: UITextItemInteraction
-    ) -> Bool {
-        guard let onLinkTap else { return true }
-        if interaction == .invokeDefaultAction { onLinkTap(url) }
-        return false
-    }
-
-    @available(iOS 17.0, *)
-    func textView(
-        _ textView: UITextView,
-        primaryActionFor textItem: UITextItem,
-        defaultAction: UIAction
-    ) -> UIAction? {
-        guard let onLinkTap, case .link(let url) = textItem.content else { return defaultAction }
-        return UIAction { _ in onLinkTap(url) }
     }
 }
 
@@ -285,11 +302,8 @@ final class SumiCodeCell: UICollectionViewCell {
         copyButton.setTitle("Copy", for: .normal)
         copyButton.addAction(UIAction { [weak self] _ in
             guard let self, let item = self.item, let code = item.code else { return }
-            if case .code(let language) = item.kind {
-                self.onCopy?(code, language)
-            } else {
-                self.onCopy?(code, nil)
-            }
+            guard case .code(let language) = item.kind else { return }
+            self.onCopy?(code, language)
         }, for: .touchUpInside)
 
         leading = box.leadingAnchor.constraint(equalTo: contentView.leadingAnchor)
@@ -332,13 +346,10 @@ final class SumiCodeCell: UICollectionViewCell {
         codeLabel.attributedText = item.text
         var language: String?
         if case .code(let lang) = item.kind { language = lang }
-        let showHeader = item.kind != .table
-        languageLabel.isHidden = !showHeader
-        copyButton.isHidden = !showHeader
         languageLabel.text = language ?? ""
         languageLabel.font = theme.codeFont.withSize(theme.codeFont.pointSize * 0.85)
         languageLabel.textColor = theme.secondaryTextColor
-        header.constant = showHeader ? 26 : 0
+        header.constant = 26
         setNeedsLayout()
     }
 
@@ -377,6 +388,127 @@ final class SumiRuleCell: UICollectionViewCell {
         let x = CGFloat(item?.indent ?? 0) * theme.indentWidth
         let scale = window?.screen.scale ?? 2
         line.frame = CGRect(x: x, y: contentView.bounds.midY, width: contentView.bounds.width - x, height: 1 / scale)
+    }
+}
+final class SumiTableCell: UICollectionViewCell {
+    private let scrollView = UIScrollView()
+    private let grid = SumiTableGridView()
+    private let links = SumiLinkHandler()
+    private var textViews: [UITextView] = []
+    private var bars: [UIView] = []
+    private var item: SumiItem?
+    private var theme = SumiTheme.default
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.alwaysBounceVertical = false
+        scrollView.alwaysBounceHorizontal = false
+        scrollView.addSubview(grid)
+        contentView.addSubview(scrollView)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func configure(_ item: SumiItem, theme: SumiTheme, onLinkTap: ((URL) -> Void)?) {
+        let changed = item.table !== self.item?.table
+        self.item = item
+        self.theme = theme
+        links.onLinkTap = onLinkTap
+        guard let table = item.table else { return }
+        let cells = table.rows.flatMap { $0 }
+        while textViews.count < cells.count {
+            let view = makeSumiTextView()
+            view.delegate = links
+            grid.addSubview(view)
+            textViews.append(view)
+        }
+        for (i, view) in textViews.enumerated() {
+            view.isHidden = i >= cells.count
+            guard i < cells.count else { continue }
+            view.linkTextAttributes = [.foregroundColor: theme.linkColor]
+            if changed || view.attributedText != cells[i] { view.attributedText = cells[i] }
+        }
+        if changed { scrollView.contentOffset = .zero }
+        accessibilityLabel = item.text.string
+        setNeedsLayout()
+    }
+
+    private var leading: CGFloat { CGFloat(item?.indent ?? 0) * theme.indentWidth }
+
+    override func preferredLayoutAttributesFitting(
+        _ attributes: UICollectionViewLayoutAttributes
+    ) -> UICollectionViewLayoutAttributes {
+        guard let item, let table = item.table else { return attributes }
+        let result = attributes.copy() as! UICollectionViewLayoutAttributes
+        let layout = table.layout(width: max(1, attributes.size.width - leading))
+        result.size.height = ceil(item.spacingBefore + layout.size.height)
+        return result
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let item, let table = item.table else { return }
+        let width = max(1, contentView.bounds.width - leading)
+        let layout = table.layout(width: width)
+        scrollView.frame = CGRect(x: leading, y: item.spacingBefore, width: width, height: layout.size.height)
+        scrollView.contentSize = layout.size
+        grid.frame = CGRect(origin: .zero, size: layout.size)
+        grid.update(layout: layout, theme: theme)
+        for row in 0..<table.rows.count {
+            for column in 0..<table.columnCount {
+                let index = row * table.columnCount + column
+                guard index < textViews.count else { continue }
+                textViews[index].frame = layout.textFrame(row: row, column: column)
+            }
+        }
+        layoutQuoteBars(&bars, in: contentView, item: item, theme: theme)
+    }
+}
+
+/// Draws a table's header background and borders behind its cells.
+final class SumiTableGridView: UIView {
+    private var layout: SumiTable.Layout?
+    private var theme = SumiTheme.default
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func update(layout: SumiTable.Layout, theme: SumiTheme) {
+        guard layout != self.layout || theme != self.theme else { return }
+        self.layout = layout
+        self.theme = theme
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let layout, let context = UIGraphicsGetCurrentContext() else { return }
+        let size = layout.size
+        if let header = layout.rowHeights.first {
+            context.setFillColor(theme.tableHeaderBackgroundColor.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: size.width, height: header))
+        }
+        let line = 1 / (window?.screen.scale ?? 2)
+        context.setFillColor(theme.tableBorderColor.cgColor)
+        var y: CGFloat = 0
+        for height in [0] + layout.rowHeights {
+            y += height
+            context.fill(CGRect(x: 0, y: min(y, size.height - line), width: size.width, height: line))
+        }
+        var x: CGFloat = 0
+        for width in [0] + layout.columnWidths {
+            x += width
+            context.fill(CGRect(x: min(x, size.width - line), y: 0, width: line, height: size.height))
+        }
     }
 }
 #endif

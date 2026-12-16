@@ -218,7 +218,7 @@ private fun SumiItemRow(item: SumiItem, theme: SumiTheme, actions: Actions) {
                     style = theme.codeTextStyle.copy(color = theme.secondaryTextColor),
                 )
                 is SumiItemKind.Code -> CodeBlock(item.text.raw, kind.language, theme, actions)
-                is SumiItemKind.Table -> TableBlock(kind, theme, actions)
+                is SumiItemKind.Table -> TableBlock(kind, theme, if (actions.hasLinkHandler) actions::onLinkTap else null)
                 SumiItemKind.Rule -> Box(
                     Modifier
                         .fillMaxWidth()
@@ -294,18 +294,4 @@ private fun CodeBlock(code: String, language: String?, theme: SumiTheme, actions
                 .padding(start = theme.codePadding, end = theme.codePadding, bottom = theme.codePadding),
         )
     }
-}
-
-@Composable
-private fun TableBlock(kind: SumiItemKind.Table, theme: SumiTheme, actions: Actions) {
-    val hasLinkHandler = actions.hasLinkHandler
-    val text = remember(kind, theme, hasLinkHandler) {
-        tableText(kind.header, kind.rows, theme, if (hasLinkHandler) actions::onLinkTap else null)
-    }
-    BasicText(
-        text = text,
-        style = theme.codeTextStyle.copy(color = theme.textColor),
-        softWrap = false,
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-    )
 }

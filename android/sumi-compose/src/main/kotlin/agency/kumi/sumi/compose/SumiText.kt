@@ -59,36 +59,3 @@ fun StyledText.toAnnotatedString(
         addLink(LinkAnnotation.Url(url, linkInteractionListener = listener), run.start, run.end)
     }
 }
-
-/**
- * A table as aligned monospaced rows, the v0.1 table layout. Adaptive
- * columns come in v0.2.
- */
-internal fun tableText(
-    header: List<StyledText>,
-    rows: List<List<StyledText>>,
-    theme: SumiTheme,
-    onLinkTap: ((String) -> Unit)?,
-): AnnotatedString {
-    val all = listOf(header) + rows
-    val columns = all.maxOfOrNull { it.size } ?: 0
-    val widths = IntArray(columns)
-    for (row in all) {
-        row.forEachIndexed { i, cell -> widths[i] = maxOf(widths[i], cell.raw.codePointCount(0, cell.raw.length)) }
-    }
-    val code = theme.codeTextStyle
-    return buildAnnotatedString {
-        all.forEachIndexed { r, row ->
-            if (r > 0) append('\n')
-            for (i in 0 until columns) {
-                if (i > 0) append("  ")
-                val cell = row.getOrNull(i) ?: StyledText("", emptyList())
-                val start = length
-                append(cell.toAnnotatedString(theme, code, onLinkTap))
-                if (r == 0) addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, length)
-                val pad = widths[i] - cell.raw.codePointCount(0, cell.raw.length)
-                if (pad > 0 && i < columns - 1) append(" ".repeat(pad))
-            }
-        }
-    }
-}

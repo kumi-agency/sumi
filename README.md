@@ -124,8 +124,10 @@ scripts/build-xcframework.sh
 SUMI_LOCAL_FFI=1 swift build
 ```
 
-In v0.1, tables are shown as aligned monospaced text and images as their
-alternative text.
+Tables size their columns to their content. When a table is too wide,
+columns with long text wrap first, down to their longest word, and past
+that the table scrolls horizontally; the Android renderer does the same.
+Images are shown as their alternative text for now.
 
 ## Android
 

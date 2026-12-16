@@ -16,7 +16,7 @@ public struct SumiItem: Identifiable {
         case text
         /// A code block, shown in monospace with horizontal scrolling.
         case code(language: String?)
-        /// A table, shown as monospaced rows in v0.1.
+        /// A table, laid out from ``SumiItem/table``.
         case table
         /// A thematic break.
         case rule
@@ -29,6 +29,8 @@ public struct SumiItem: Identifiable {
     public let text: NSAttributedString
     /// Code to copy for code blocks.
     public let code: String?
+    /// The cells and layout of a table row.
+    public let table: SumiTable?
     /// List bullet, number or task box, shown before the first line.
     public let marker: String?
     /// Indentation level: one per enclosing list item or block quote.
@@ -57,7 +59,7 @@ public final class SumiRenderer {
         didSet { if theme != oldValue { cache.removeAll() } }
     }
 
-    private var cache: [UInt64: (block: Block, text: NSAttributedString)] = [:]
+    private var cache: [UInt64: (block: Block, text: NSAttributedString, table: SumiTable?)] = [:]
 
     public init(theme: SumiTheme = .default) {
         self.theme = theme
@@ -93,7 +95,7 @@ public final class SumiRenderer {
                     // An empty item still shows its marker.
                     let context = self.context(of: block.parentId, containers: containers)
                     items.append(SumiItem(
-                        id: block.id, kind: .text, text: NSAttributedString(), code: nil,
+                        id: block.id, kind: .text, text: NSAttributedString(), code: nil, table: nil,
                         marker: marker, indent: context.indent + 1, quoteBars: context.quoteBars,
                         spacingBefore: spacing(before: block, at: items.count, tight: context.tight && !first),
                         block: block
@@ -112,11 +114,13 @@ public final class SumiRenderer {
                 firstInList = pending.first
             }
             used.insert(block.id)
+            let content = self.content(for: block)
             items.append(SumiItem(
                 id: block.id,
                 kind: kind(of: block),
-                text: text(for: block),
+                text: content.text,
                 code: code(of: block),
+                table: content.table,
                 marker: marker,
                 indent: context.indent,
                 quoteBars: context.quoteBars,
@@ -211,18 +215,21 @@ public final class SumiRenderer {
     private func code(of block: Block) -> String? {
         switch block.kind {
         case .codeBlock: return block.text.raw
-        case .table: return text(for: block).string
         default: return nil
         }
     }
 
-    private func text(for block: Block) -> NSAttributedString {
+    private func content(for block: Block) -> (text: NSAttributedString, table: SumiTable?) {
         if let cached = cache[block.id], cached.block == block {
-            return cached.text
+            return (cached.text, cached.table)
         }
         let text = makeText(for: block)
-        cache[block.id] = (block, text)
-        return text
+        var table: SumiTable?
+        if case .table(let alignments, let header, let rows) = block.kind {
+            table = SumiTable(alignments: alignments, header: header, rows: rows, theme: theme)
+        }
+        cache[block.id] = (block, text, table)
+        return (text, table)
     }
 
     private func makeText(for block: Block) -> NSAttributedString {
@@ -253,31 +260,12 @@ public final class SumiRenderer {
         return result
     }
 
-    /// v0.1 shows tables as monospaced rows; adaptive table layout comes in
-    /// v0.2.
+    /// The text of a table as tab-separated lines, for accessibility and
+    /// copying. The table itself is drawn from ``SumiTable``.
     private func tableText(header: [StyledText], rows: [TableRow]) -> NSMutableAttributedString {
-        let all = [header] + rows.map(\.cells)
-        let columns = all.map(\.count).max() ?? 0
-        var widths = [Int](repeating: 0, count: columns)
-        for row in all {
-            for (i, cell) in row.enumerated() { widths[i] = max(widths[i], cell.raw.count) }
-        }
-        let result = NSMutableAttributedString()
-        for (r, row) in all.enumerated() {
-            if r > 0 { result.append(NSAttributedString(string: "\n")) }
-            for i in 0..<columns {
-                let cell = i < row.count ? row[i] : StyledText(raw: "", spans: [])
-                if i > 0 { result.append(NSAttributedString(string: "  ", attributes: [.font: theme.codeFont])) }
-                let font = r == 0 ? theme.codeFont.sumiAdding(bold: true, italic: false) : theme.codeFont
-                let piece = NSMutableAttributedString(attributedString: SumiAttributedText.make(
-                    cell, font: font, color: theme.textColor, theme: theme))
-                let pad = widths[i] - cell.raw.count
-                if pad > 0 && i < columns - 1 {
-                    piece.append(NSAttributedString(string: String(repeating: " ", count: pad), attributes: [.font: font]))
-                }
-                result.append(piece)
-            }
-        }
-        return result
+        let lines = ([header] + rows.map(\.cells)).map { $0.map(\.raw).joined(separator: "\t") }
+        return NSMutableAttributedString(string: lines.joined(separator: "\n"), attributes: [
+            .font: theme.bodyFont, .foregroundColor: theme.textColor,
+        ])
     }
 }

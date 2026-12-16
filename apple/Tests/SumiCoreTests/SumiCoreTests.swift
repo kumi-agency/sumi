@@ -178,4 +178,66 @@ final class SumiCoreTests: XCTestCase {
         store.apply(try parser.finish())
         XCTAssertEqual(store.blocks.last?.text.raw, "Some **bold")
     }
+
+    func testTableColumnWidths() {
+        // Natural widths when the table fits.
+        XCTAssertEqual(SumiTable.columnWidths(natural: [40, 100], minimum: [30, 60], available: 300, maxColumn: 500), [40, 100])
+        // Long columns wrap first.
+        let shrunk = SumiTable.columnWidths(natural: [50, 400], minimum: [40, 100], available: 300, maxColumn: 1000)
+        XCTAssertLessThanOrEqual(shrunk.reduce(0, +), 300)
+        XCTAssertGreaterThanOrEqual(shrunk[0], 40)
+        XCTAssertGreaterThanOrEqual(shrunk[1], 100)
+        XCTAssertLessThan(50 - shrunk[0], 400 - shrunk[1])
+        // Minimums when nothing fits: the table scrolls.
+        XCTAssertEqual(SumiTable.columnWidths(natural: [200, 200, 200], minimum: [120, 150, 90], available: 300, maxColumn: 1000), [120, 150, 90])
+        // Columns are capped, and a word longer than the cap is broken.
+        XCTAssertEqual(SumiTable.columnWidths(natural: [900, 50], minimum: [80, 50], available: 2000, maxColumn: 300), [300, 50])
+        XCTAssertEqual(SumiTable.columnWidths(natural: [900], minimum: [600], available: 2000, maxColumn: 300), [300])
+    }
+
+    func testTableLayoutAdaptsToWidth() throws {
+        let long = String(repeating: "lorem ipsum ", count: 30)
+        let markdown = """
+        | Name | 数量 | Notes |
+        |:-----|-----:|:-----:|
+        | **bold** 👩‍👩‍👧 | 12 | \(long) |
+        | [link](https://example.com) | 3 | |
+        """
+        let blocks = parse(markdown: markdown, options: nil).blocks
+        let item = try XCTUnwrap(SumiRenderer().items(for: blocks).first)
+        XCTAssertEqual(item.kind, .table)
+        let table = try XCTUnwrap(item.table)
+        XCTAssertEqual(table.columnCount, 3)
+        XCTAssertEqual(table.rows.count, 3)
+        XCTAssertEqual(table.alignments, [.left, .right, .center])
+        XCTAssertTrue(font(at: 0, in: table.rows[0][0]).sumiIsBold)
+        XCTAssertEqual(table.rows[2][0].attribute(.link, at: 0, effectiveRange: nil) as? URL,
+                       URL(string: "https://example.com"))
+        XCTAssertEqual(table.rows[2][2].length, 0)
+        let style = table.rows[1][1].attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertEqual(style?.alignment, .right)
+
+        let wide = table.layout(width: 2000)
+        let narrow = table.layout(width: 320)
+        XCTAssertLessThanOrEqual(narrow.size.width, 320)
+        XCTAssertGreaterThan(narrow.rowHeights[1], wide.rowHeights[1])
+        XCTAssertEqual(narrow.rowHeights.count, 3)
+        // Every cell's text fits its frame.
+        let measurer = SumiTextMeasurer()
+        for (r, row) in table.rows.enumerated() {
+            for (c, cell) in row.enumerated() {
+                let frame = narrow.textFrame(row: r, column: c)
+                XCTAssertLessThanOrEqual(measurer.size(of: cell, width: frame.width).height, frame.height + 0.5)
+            }
+        }
+    }
+
+    func testWideTableScrolls() throws {
+        let header = (1...10).map { "HeaderNumber\($0)" }
+        let markdown = "| " + header.joined(separator: " | ") + " |\n|" + String(repeating: "---|", count: 10) + "\n"
+        let item = try XCTUnwrap(SumiRenderer().items(for: parse(markdown: markdown, options: nil).blocks).first)
+        let layout = try XCTUnwrap(item.table).layout(width: 300)
+        XCTAssertGreaterThan(layout.size.width, 300)
+        XCTAssertEqual(layout.rowHeights.count, 1)
+    }
 }

@@ -46,6 +46,16 @@ data class SumiTheme(
     val codePadding: Dp = 10.dp,
     /** Corner radius of code blocks. */
     val codeCornerRadius: Dp = 6.dp,
+    /** Color of table borders; [ruleColor] when unspecified. */
+    val tableBorderColor: Color = Color.Unspecified,
+    /** Background of a table's header row; [codeBackgroundColor] when unspecified. */
+    val tableHeaderBackgroundColor: Color = Color.Unspecified,
+    /** Horizontal padding inside table cells. */
+    val tableCellPaddingHorizontal: Dp = 10.dp,
+    /** Vertical padding inside table cells. */
+    val tableCellPaddingVertical: Dp = 6.dp,
+    /** Widest a table column grows before its text wraps, padding not included. */
+    val tableMaxColumnWidth: Dp = 280.dp,
 ) {
     /** The bold style of a heading level (1 to 6). */
     fun headingStyle(level: Int): TextStyle {

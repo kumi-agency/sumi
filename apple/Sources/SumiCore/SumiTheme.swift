@@ -26,6 +26,10 @@ public struct SumiTheme: Equatable {
     public var codeBackgroundColor: PlatformColor
     public var quoteBarColor: PlatformColor
     public var ruleColor: PlatformColor
+    /// Color of table borders.
+    public var tableBorderColor: PlatformColor
+    /// Background of a table's header row.
+    public var tableHeaderBackgroundColor: PlatformColor
 
     /// Space between blocks, in points.
     public var blockSpacing: CGFloat
@@ -39,6 +43,12 @@ public struct SumiTheme: Equatable {
     public var codePadding: CGFloat
     /// Corner radius of code blocks, in points.
     public var codeCornerRadius: CGFloat
+    /// Horizontal (`width`) and vertical (`height`) padding inside table
+    /// cells, in points.
+    public var tableCellInsets: CGSize
+    /// Widest a table column grows before its text wraps, in points,
+    /// padding not included.
+    public var tableMaxColumnWidth: CGFloat
 
     public init(
         bodyFont: PlatformFont,
@@ -51,12 +61,16 @@ public struct SumiTheme: Equatable {
         codeBackgroundColor: PlatformColor,
         quoteBarColor: PlatformColor,
         ruleColor: PlatformColor,
+        tableBorderColor: PlatformColor? = nil,
+        tableHeaderBackgroundColor: PlatformColor? = nil,
         blockSpacing: CGFloat = 8,
         headingSpacing: CGFloat = 8,
         indentWidth: CGFloat = 22,
         lineSpacing: CGFloat = 2,
         codePadding: CGFloat = 10,
-        codeCornerRadius: CGFloat = 6
+        codeCornerRadius: CGFloat = 6,
+        tableCellInsets: CGSize = CGSize(width: 10, height: 6),
+        tableMaxColumnWidth: CGFloat = 280
     ) {
         self.bodyFont = bodyFont
         self.codeFont = codeFont
@@ -68,12 +82,16 @@ public struct SumiTheme: Equatable {
         self.codeBackgroundColor = codeBackgroundColor
         self.quoteBarColor = quoteBarColor
         self.ruleColor = ruleColor
+        self.tableBorderColor = tableBorderColor ?? ruleColor
+        self.tableHeaderBackgroundColor = tableHeaderBackgroundColor ?? codeBackgroundColor
         self.blockSpacing = blockSpacing
         self.headingSpacing = headingSpacing
         self.indentWidth = indentWidth
         self.lineSpacing = lineSpacing
         self.codePadding = codePadding
         self.codeCornerRadius = codeCornerRadius
+        self.tableCellInsets = tableCellInsets
+        self.tableMaxColumnWidth = tableMaxColumnWidth
     }
 
     /// The default theme, using system fonts and semantic colors that adapt

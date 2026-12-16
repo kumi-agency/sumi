@@ -42,7 +42,7 @@ public final class SumiDocumentView: NSView {
     public private(set) var items: [SumiItem] = []
 
     private let renderer: SumiRenderer
-    fileprivate let measurer = SumiTextMeasurer()
+    fileprivate let measurer = SumiTextMeasurer.main
     private var heights: [UInt64: (width: CGFloat, height: CGFloat)] = [:]
     private var lastWidth: CGFloat = 0
 
@@ -159,9 +159,12 @@ public final class SumiDocumentView: NSView {
             height = layout.top + 17
         case .text:
             height = layout.top + measurer.size(of: item.text, width: layout.textWidth).height
-        case .code, .table:
+        case .code:
             let code = measurer.size(of: item.text, width: nil)
             height = layout.top + layout.codeHeader + code.height + 2 * theme.codePadding
+        case .table:
+            let table = item.table?.layout(width: layout.textWidth, measurer: measurer).size.height ?? 0
+            height = layout.top + table + SumiTableRow.scrollerAllowance
         }
         let result = ceil(max(height, 1))
         heights[item.id] = (width, result)
@@ -185,13 +188,15 @@ extension SumiDocumentView: NSTableViewDataSource, NSTableViewDelegate {
         let identifier: NSUserInterfaceItemIdentifier
         switch item.kind {
         case .text: identifier = SumiTextRow.identifier
-        case .code, .table: identifier = SumiCodeRow.identifier
+        case .code: identifier = SumiCodeRow.identifier
+        case .table: identifier = SumiTableRow.identifier
         case .rule: identifier = SumiRuleRow.identifier
         }
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? SumiRow ?? {
             switch item.kind {
             case .text: return SumiTextRow()
-            case .code, .table: return SumiCodeRow()
+            case .code: return SumiCodeRow()
+            case .table: return SumiTableRow()
             case .rule: return SumiRuleRow()
             }
         }()
@@ -205,31 +210,7 @@ extension SumiDocumentView: NSTableViewDataSource, NSTableViewDelegate {
     }
 }
 
-// MARK: - Measuring
-
-/// Measures attributed strings with TextKit 2, matching what the text views
-/// in the rows draw.
-final class SumiTextMeasurer {
-    private let storage = NSTextContentStorage()
-    private let layoutManager = NSTextLayoutManager()
-    private let container = NSTextContainer(size: .zero)
-
-    init() {
-        container.lineFragmentPadding = 0
-        layoutManager.textContainer = container
-        storage.addTextLayoutManager(layoutManager)
-    }
-
-    /// The size of `text` wrapped at `width`, or unwrapped if `width` is nil.
-    func size(of text: NSAttributedString, width: CGFloat?) -> CGSize {
-        guard text.length > 0 else { return .zero }
-        container.size = CGSize(width: width ?? 1_000_000, height: 0)
-        storage.attributedString = text
-        layoutManager.ensureLayout(for: layoutManager.documentRange)
-        let bounds = layoutManager.usageBoundsForTextContainer
-        return CGSize(width: ceil(bounds.maxX), height: ceil(bounds.height))
-    }
-}
+// MARK: - Layout
 
 /// Geometry shared by measuring and drawing a row.
 struct SumiRowLayout {
@@ -242,7 +223,7 @@ struct SumiRowLayout {
         top = item.spacingBefore
         left = inset.left + CGFloat(item.indent) * theme.indentWidth
         textWidth = max(20, width - left - inset.right)
-        codeHeader = item.kind == .table ? 0 : 24
+        codeHeader = 24
     }
 }
 
@@ -295,20 +276,12 @@ class SumiRow: NSTableCellView {
 
 final class SumiTextRow: SumiRow, NSTextViewDelegate {
     static let identifier = NSUserInterfaceItemIdentifier("SumiTextRow")
-    private let text = NSTextView(usingTextLayoutManager: true)
+    private let text = makeSumiTextView()
     private let marker = NSTextField(labelWithString: "")
 
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
-        text.isEditable = false
-        text.isSelectable = true
-        text.drawsBackground = false
-        text.textContainerInset = .zero
-        text.textContainer?.lineFragmentPadding = 0
-        text.textContainer?.widthTracksTextView = true
-        text.isVerticallyResizable = false
-        text.isHorizontallyResizable = false
         text.delegate = self
         marker.alignment = .right
         addSubview(text)
@@ -341,14 +314,34 @@ final class SumiTextRow: SumiRow, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-        guard let handler = document?.onLinkTap else { return false }
-        if let url = link as? URL {
-            handler(url)
-        } else if let string = link as? String, let url = URL(string: string) {
-            handler(url)
-        }
-        return true
+        sumiHandleLink(link, document: document)
     }
+}
+
+/// Sends a clicked link to the document's handler; `false` lets the text
+/// view open it.
+private func sumiHandleLink(_ link: Any, document: SumiDocumentView?) -> Bool {
+    guard let handler = document?.onLinkTap else { return false }
+    if let url = link as? URL {
+        handler(url)
+    } else if let string = link as? String, let url = URL(string: string) {
+        handler(url)
+    }
+    return true
+}
+
+/// A read-only TextKit 2 text view with no insets, as used by every row.
+private func makeSumiTextView() -> NSTextView {
+    let text = NSTextView(usingTextLayoutManager: true)
+    text.isEditable = false
+    text.isSelectable = true
+    text.drawsBackground = false
+    text.textContainerInset = .zero
+    text.textContainer?.lineFragmentPadding = 0
+    text.textContainer?.widthTracksTextView = true
+    text.isVerticallyResizable = false
+    text.isHorizontallyResizable = false
+    return text
 }
 
 final class SumiCodeRow: SumiRow {
@@ -394,9 +387,6 @@ final class SumiCodeRow: SumiRow {
         box.layer?.backgroundColor = theme.codeBackgroundColor.cgColor
         box.layer?.cornerRadius = theme.codeCornerRadius
         code.textStorage?.setAttributedString(item.text)
-        let showHeader = item.kind != .table
-        language.isHidden = !showHeader
-        copyButton.isHidden = !showHeader
         if case .code(let lang) = item.kind {
             language.stringValue = lang ?? ""
         }
@@ -444,6 +434,114 @@ final class SumiRuleRow: SumiRow {
         guard let layout = rowLayout else { return }
         line.layer?.backgroundColor = theme.ruleColor.cgColor
         line.frame = NSRect(x: layout.left, y: layout.top + 8, width: layout.textWidth, height: 1)
+    }
+}
+final class SumiTableRow: SumiRow, NSTextViewDelegate {
+    static let identifier = NSUserInterfaceItemIdentifier("SumiTableRow")
+    /// Room below the table for an overlay scroller.
+    static let scrollerAllowance: CGFloat = 4
+
+    private let scroll = NSScrollView()
+    private let grid = SumiTableGridView()
+    private var cells: [NSTextView] = []
+    private var table: SumiTable?
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        scroll.drawsBackground = false
+        scroll.hasHorizontalScroller = true
+        scroll.hasVerticalScroller = false
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = grid
+        addSubview(scroll)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func configure(_ item: SumiItem, theme: SumiTheme, inset: NSEdgeInsets) {
+        super.configure(item, theme: theme, inset: inset)
+        guard let table = item.table else { return }
+        let changed = table !== self.table
+        self.table = table
+        let texts = table.rows.flatMap { $0 }
+        while cells.count < texts.count {
+            let view = makeSumiTextView()
+            view.delegate = self
+            grid.addSubview(view)
+            cells.append(view)
+        }
+        for (i, view) in cells.enumerated() {
+            view.isHidden = i >= texts.count
+            guard i < texts.count, changed else { continue }
+            view.linkTextAttributes = [.foregroundColor: theme.linkColor, .cursor: NSCursor.pointingHand]
+            view.textStorage?.setAttributedString(texts[i])
+        }
+        if changed { scroll.contentView.scroll(to: .zero) }
+        setAccessibilityLabel(item.text.string)
+    }
+
+    override func layout() {
+        super.layout()
+        guard let table, let layout = rowLayout, let item else { return }
+        let measurer = document?.measurer ?? .main
+        let tableLayout = table.layout(width: layout.textWidth, measurer: measurer)
+        let size = tableLayout.size
+        scroll.frame = NSRect(
+            x: layout.left, y: item.spacingBefore,
+            width: layout.textWidth, height: size.height + Self.scrollerAllowance
+        )
+        grid.frame = NSRect(origin: .zero, size: NSSize(width: max(size.width, layout.textWidth), height: size.height))
+        grid.update(layout: tableLayout, theme: theme)
+        for row in 0..<table.rows.count {
+            for column in 0..<table.columnCount {
+                let index = row * table.columnCount + column
+                guard index < cells.count else { continue }
+                cells[index].frame = tableLayout.textFrame(row: row, column: column)
+            }
+        }
+    }
+
+    func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+        sumiHandleLink(link, document: document)
+    }
+}
+
+/// Draws a table's header background and borders behind its cells.
+final class SumiTableGridView: NSView {
+    private var tableLayout: SumiTable.Layout?
+    private var theme = SumiTheme.default
+
+    override var isFlipped: Bool { true }
+
+    func update(layout: SumiTable.Layout, theme: SumiTheme) {
+        guard layout != tableLayout || theme != self.theme else { return }
+        tableLayout = layout
+        self.theme = theme
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let layout = tableLayout else { return }
+        let size = layout.size
+        if let header = layout.rowHeights.first {
+            theme.tableHeaderBackgroundColor.setFill()
+            NSRect(x: 0, y: 0, width: size.width, height: header).fill()
+        }
+        let line = 1 / (window?.backingScaleFactor ?? 2)
+        theme.tableBorderColor.setFill()
+        var y: CGFloat = 0
+        for height in [0] + layout.rowHeights {
+            y += height
+            NSRect(x: 0, y: min(y, size.height - line), width: size.width, height: line).fill()
+        }
+        var x: CGFloat = 0
+        for width in [0] + layout.columnWidths {
+            x += width
+            NSRect(x: min(x, size.width - line), y: 0, width: line, height: size.height).fill()
+        }
     }
 }
 #endif

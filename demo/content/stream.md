@@ -51,6 +51,11 @@ SumiDocument(stream.blocks)
 | macOS | `NSTableView` | TextKit 2 |
 | Android | `LazyColumn` | `AnnotatedString` |
 
+| Step | Owner | Notes |
+| :--- | :---: | ---: |
+| Parse | Rust | Builds the flat block list with **stable ids** and UTF-16 spans, so the native side never converts offsets. |
+| Render | Native | Maps each block to a reusable row; frozen rows are never redrawn while the reply streams in. |
+
 ### Tasks
 
 - [x] Parse CommonMark and GFM in Rust

@@ -77,6 +77,24 @@ final class SumiAppKitTests: XCTestCase {
         XCTAssertEqual(copied?.1, "rust")
     }
 
+    func testTableRowShowsCells() throws {
+        let view = makeView()
+        view.setMarkdown("| A | B |\n|---|--:|\n| one | [two](https://example.com) |\n")
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.items.first?.kind, .table)
+        let row = try XCTUnwrap(view.tableView.view(atColumn: 0, row: 0, makeIfNecessary: true))
+        row.layoutSubtreeIfNeeded()
+        let texts = textViews(in: row).compactMap { $0.textStorage?.string }
+        XCTAssertEqual(Set(texts), ["A", "B", "one", "two"])
+        let height = view.tableView.rect(ofRow: 0).height
+        XCTAssertGreaterThan(height, 2 * SumiTheme.default.bodyFont.pointSize)
+    }
+
+    private func textViews(in view: NSView) -> [NSTextView] {
+        if let text = view as? NSTextView { return [text] }
+        return view.subviews.flatMap { textViews(in: $0) }
+    }
+
     private func findButton(in view: NSView) -> NSButton? {
         if let button = view as? NSButton { return button }
         for sub in view.subviews {

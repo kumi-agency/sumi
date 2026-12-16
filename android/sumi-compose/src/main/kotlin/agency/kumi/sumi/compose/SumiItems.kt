@@ -1,5 +1,6 @@
 package agency.kumi.sumi.compose
 
+import agency.kumi.sumi.ffi.Alignment
 import agency.kumi.sumi.ffi.Block
 import agency.kumi.sumi.ffi.BlockKind
 import agency.kumi.sumi.ffi.StyledText
@@ -20,8 +21,19 @@ sealed interface SumiItemKind {
     /** A raw HTML block, shown as its source. */
     data object Html : SumiItemKind
 
-    /** A table, shown as aligned monospaced rows in v0.1. */
-    data class Table(val header: List<StyledText>, val rows: List<List<StyledText>>) : SumiItemKind
+    /**
+     * A GFM table with adaptive column widths.
+     *
+     * @property alignments one per column; there are at least as many as the widest row has cells.
+     */
+    data class Table(
+        val alignments: List<Alignment>,
+        val header: List<StyledText>,
+        val rows: List<List<StyledText>>,
+    ) : SumiItemKind {
+        /** Number of columns. */
+        val columnCount: Int get() = maxOf(alignments.size, header.size, rows.maxOfOrNull { it.size } ?: 0)
+    }
 
     /** A thematic break. */
     data object Rule : SumiItemKind
@@ -208,7 +220,7 @@ private fun itemKind(block: Block): SumiItemKind = when (val kind = block.kind) 
     is BlockKind.Heading -> SumiItemKind.Heading(kind.level.toInt())
     is BlockKind.CodeBlock -> SumiItemKind.Code(kind.language)
     BlockKind.HtmlBlock -> SumiItemKind.Html
-    is BlockKind.Table -> SumiItemKind.Table(kind.header, kind.rows.map { it.cells })
+    is BlockKind.Table -> SumiItemKind.Table(kind.alignments, kind.header, kind.rows.map { it.cells })
     BlockKind.ThematicBreak -> SumiItemKind.Rule
     else -> SumiItemKind.Paragraph
 }
