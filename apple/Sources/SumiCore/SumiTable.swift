@@ -81,14 +81,21 @@ public final class SumiTable {
             var shownRow: [NSAttributedString] = []
             for c in 0..<columns {
                 let cell = c < row.count ? row[c] : StyledText(raw: "", spans: [])
-                let plain = SumiAttributedText.make(
+                let text = SumiAttributedText.make(
                     cell, font: r == 0 ? headerFont : font, color: theme.textColor, theme: theme)
+                let all = NSRange(location: 0, length: text.length)
+                // Measure with the same line spacing that is drawn, but with
+                // natural alignment so one-line widths are not padded.
+                let plain = NSMutableAttributedString(attributedString: text)
+                let spacing = NSMutableParagraphStyle()
+                spacing.lineSpacing = theme.lineSpacing
+                plain.addAttribute(.paragraphStyle, value: spacing, range: all)
                 plainRow.append(plain)
-                let aligned = NSMutableAttributedString(attributedString: plain)
+                let aligned = NSMutableAttributedString(attributedString: text)
                 let paragraph = NSMutableParagraphStyle()
                 paragraph.lineSpacing = theme.lineSpacing
                 paragraph.alignment = Self.textAlignment(self.alignments[c])
-                aligned.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: aligned.length))
+                aligned.addAttribute(.paragraphStyle, value: paragraph, range: all)
                 shownRow.append(aligned)
             }
             measured.append(plainRow)
