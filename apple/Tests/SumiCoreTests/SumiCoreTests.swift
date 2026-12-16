@@ -1,5 +1,10 @@
 import Foundation
 import SumiCore
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 import XCTest
 
 final class SumiCoreTests: XCTestCase {
@@ -239,5 +244,78 @@ final class SumiCoreTests: XCTestCase {
         let layout = try XCTUnwrap(item.table).layout(width: 300)
         XCTAssertGreaterThan(layout.size.width, 300)
         XCTAssertEqual(layout.rowHeights.count, 1)
+    }
+
+    func testTaskItemsAndSetTaskChecked() throws {
+        let markdown = "- [ ] a\n- [x] b\n  - [ ] c\n- plain\n"
+        let items = SumiRenderer().items(for: parse(markdown: markdown, options: nil).blocks)
+        let tasks = items.compactMap(\.task)
+        XCTAssertEqual(tasks.map(\.index), [0, 1, 0])
+        XCTAssertEqual(tasks.map(\.checked), [false, true, false])
+        XCTAssertNil(items.last?.task)
+        XCTAssertEqual(
+            setTaskChecked(markdown: markdown, blockId: tasks[2].itemId, checked: true),
+            "- [ ] a\n- [x] b\n  - [x] c\n- plain\n"
+        )
+        XCTAssertNil(setTaskChecked(markdown: markdown, blockId: try XCTUnwrap(items.last).id, checked: true))
+    }
+
+    func testBlockImagesNeedALoader() {
+        let markdown = "![cat](cat.png)\n\n[![logo](logo.png \"Logo\")](https://example.com)\n\ntext ![i](i.png) more\n"
+        let blocks = parse(markdown: markdown, options: nil).blocks
+        XCTAssertEqual(SumiImage.block(blocks[0]), SumiImage(url: "cat.png", alt: "cat", title: "", link: nil))
+        XCTAssertEqual(
+            SumiImage.block(blocks[1]),
+            SumiImage(url: "logo.png", alt: "logo", title: "Logo", link: "https://example.com")
+        )
+        XCTAssertNil(SumiImage.block(blocks[2]))
+        XCTAssertTrue(SumiRenderer().items(for: blocks).allSatisfy { $0.kind == .text })
+
+        let renderer = SumiRenderer(images: SumiImageStore(loader: { _ in nil }))
+        let kinds = renderer.items(for: blocks).map(\.kind)
+        XCTAssertEqual(kinds.count, 3)
+        XCTAssertEqual(kinds[2], .text)
+        if case .image(let image) = kinds[1] {
+            XCTAssertEqual(image.link, "https://example.com")
+        } else {
+            XCTFail("expected an image row, got \(kinds[1])")
+        }
+    }
+
+    @MainActor
+    func testLoadedInlineImageReplacesItsAltText() async throws {
+        let loaded = expectation(description: "image loaded")
+        let store = SumiImageStore(loader: { _ in Self.makeImage() })
+        store.onLoad = { url in
+            XCTAssertEqual(url, "https://example.com/i.png")
+            loaded.fulfill()
+        }
+        let renderer = SumiRenderer(images: store)
+        let blocks = parse(markdown: "an ![icon](https://example.com/i.png) inline", options: nil).blocks
+        let before = try XCTUnwrap(renderer.items(for: blocks).first).text
+        XCTAssertEqual(before.string, "an icon inline")
+        let alt = range(of: "icon", in: before)
+        XCTAssertEqual(before.attribute(.sumiImage, at: alt.location, effectiveRange: nil) as? String,
+                       "https://example.com/i.png")
+
+        await fulfillment(of: [loaded], timeout: 10)
+        renderer.invalidateImage("https://example.com/i.png")
+        let after = try XCTUnwrap(renderer.items(for: blocks).first).text
+        XCTAssertEqual(after.string, "an \u{FFFC} inline")
+        let attachment = after.attribute(.attachment, at: 3, effectiveRange: nil) as? NSTextAttachment
+        XCTAssertNotNil(attachment?.image)
+        // One line high, keeping the image's aspect ratio.
+        let height = try XCTUnwrap(attachment?.bounds.height)
+        XCTAssertGreaterThan(height, 0)
+        XCTAssertEqual(attachment?.bounds.width ?? 0, 2 * height, accuracy: 1)
+    }
+
+    private static func makeImage() -> PlatformImage {
+        let size = CGSize(width: 20, height: 10)
+        #if canImport(UIKit)
+        return UIGraphicsImageRenderer(size: size).image { _ in }
+        #else
+        return NSImage(size: size)
+        #endif
     }
 }

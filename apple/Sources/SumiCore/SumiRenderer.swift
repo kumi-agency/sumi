@@ -18,6 +18,9 @@ public struct SumiItem: Identifiable {
         case code(language: String?)
         /// A table, laid out from ``SumiItem/table``.
         case table
+        /// A paragraph that holds nothing but an image. Only used when the
+        /// renderer has an image loader.
+        case image(SumiImage)
         /// A thematic break.
         case rule
     }
@@ -33,6 +36,8 @@ public struct SumiItem: Identifiable {
     public let table: SumiTable?
     /// List bullet, number or task box, shown before the first line.
     public let marker: String?
+    /// The task list item whose box is the marker, if any.
+    public let task: SumiTask?
     /// Indentation level: one per enclosing list item or block quote.
     public let indent: Int
     /// Indentation levels at which a quote bar is drawn.
@@ -44,8 +49,26 @@ public struct SumiItem: Identifiable {
 
     /// Whether `other` shows exactly the same thing.
     public func hasSameContent(as other: SumiItem) -> Bool {
-        id == other.id && block == other.block && marker == other.marker && indent == other.indent
-            && quoteBars == other.quoteBars && spacingBefore == other.spacingBefore
+        id == other.id && block == other.block && marker == other.marker && task == other.task
+            && indent == other.indent && quoteBars == other.quoteBars && spacingBefore == other.spacingBefore
+            && text === other.text && table === other.table
+    }
+}
+
+/// A GFM task list item, as shown by the box before its first line.
+public struct SumiTask: Equatable {
+    /// The id of the list item block. Pass it to `setTaskChecked` to update
+    /// the Markdown source.
+    public let itemId: UInt64
+    /// The position of the item in its list, from 0.
+    public let index: Int
+    /// Whether the box is checked.
+    public let checked: Bool
+
+    public init(itemId: UInt64, index: Int, checked: Bool) {
+        self.itemId = itemId
+        self.index = index
+        self.checked = checked
     }
 }
 
@@ -59,10 +82,32 @@ public final class SumiRenderer {
         didSet { if theme != oldValue { cache.removeAll() } }
     }
 
+    /// The images of the document. When its loader is set, image-only
+    /// paragraphs become image rows and loaded inline images replace their
+    /// alternative text.
+    public let images: SumiImageStore
+
     private var cache: [UInt64: (block: Block, text: NSAttributedString, table: SumiTable?)] = [:]
 
-    public init(theme: SumiTheme = .default) {
+    public init(theme: SumiTheme = .default, images: SumiImageStore = SumiImageStore()) {
         self.theme = theme
+        self.images = images
+    }
+
+    /// Forgets cached text that shows the image at `url`, so that the next
+    /// ``items(for:)`` call draws the loaded image.
+    public func invalidateImage(_ url: String) {
+        cache = cache.filter { _, entry in
+            !entry.block.text.spans.contains { span in
+                if case .image(let source, _) = span.style { return source == url }
+                return false
+            }
+        }
+    }
+
+    /// Forgets every cached row, for example after the image loader changed.
+    public func invalidateAll() {
+        cache.removeAll()
     }
 
     /// The rows for `blocks`, in document order.
@@ -72,7 +117,7 @@ public final class SumiRenderer {
         var itemCounts: [UInt64: Int] = [:]
         // Marker of a list item, waiting for the item's first child, and
         // whether the item is the first of its list.
-        var pendingMarkers: [UInt64: (marker: String, first: Bool)] = [:]
+        var pendingMarkers: [UInt64: (marker: String, first: Bool, task: SumiTask?)] = [:]
         var items: [SumiItem] = []
         items.reserveCapacity(blocks.count)
         var used = Set<UInt64>()
@@ -86,17 +131,19 @@ public final class SumiRenderer {
                 containers[block.id] = block
                 let marker = listMarker(for: block, task: task, containers: containers, ordinals: &ordinals)
                 let listId = block.parentId ?? 0
-                let first = itemCounts[listId, default: 0] == 0
+                let position = itemCounts[listId, default: 0]
+                let first = position == 0
                 itemCounts[listId, default: 0] += 1
+                let taskInfo = task.map { SumiTask(itemId: block.id, index: position, checked: $0) }
                 let hasChildren = index + 1 < blocks.count && blocks[index + 1].parentId == block.id
                 if hasChildren {
-                    pendingMarkers[block.id] = (marker, first)
+                    pendingMarkers[block.id] = (marker, first, taskInfo)
                 } else {
                     // An empty item still shows its marker.
                     let context = self.context(of: block.parentId, containers: containers)
                     items.append(SumiItem(
                         id: block.id, kind: .text, text: NSAttributedString(), code: nil, table: nil,
-                        marker: marker, indent: context.indent + 1, quoteBars: context.quoteBars,
+                        marker: marker, task: taskInfo, indent: context.indent + 1, quoteBars: context.quoteBars,
                         spacingBefore: spacing(before: block, at: items.count, tight: context.tight && !first),
                         block: block
                     ))
@@ -108,9 +155,11 @@ public final class SumiRenderer {
 
             let context = self.context(of: block.parentId, containers: containers)
             var marker: String?
+            var task: SumiTask?
             var firstInList = false
             if let item = context.nearestItem, let pending = pendingMarkers.removeValue(forKey: item) {
                 marker = pending.marker
+                task = pending.task
                 firstInList = pending.first
             }
             used.insert(block.id)
@@ -122,6 +171,7 @@ public final class SumiRenderer {
                 code: code(of: block),
                 table: content.table,
                 marker: marker,
+                task: task,
                 indent: context.indent,
                 quoteBars: context.quoteBars,
                 spacingBefore: spacing(before: block, at: items.count, tight: context.tight && !firstInList),
@@ -208,6 +258,8 @@ public final class SumiRenderer {
         case .codeBlock(let language, _): return .code(language: language)
         case .table: return .table
         case .thematicBreak: return .rule
+        case .paragraph where images.isEnabled:
+            return SumiImage.block(block).map { .image($0) } ?? .text
         default: return .text
         }
     }
@@ -257,7 +309,41 @@ public final class SumiRenderer {
                 block.text, font: theme.bodyFont, color: theme.textColor, theme: theme))
         }
         result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: result.length))
+        if images.isEnabled { insertInlineImages(into: result) }
         return result
+    }
+
+    /// Replaces the alternative text of inline images that have loaded with
+    /// the images, one line high.
+    private func insertInlineImages(into text: NSMutableAttributedString) {
+        var ranges: [(NSRange, String)] = []
+        text.enumerateAttribute(.sumiImage, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            if let url = value as? String { ranges.append((range, url)) }
+        }
+        // Adjacent runs of one image (for example partly bold alt text)
+        // become one image.
+        var merged: [(NSRange, String)] = []
+        for (range, url) in ranges {
+            if let last = merged.last, last.1 == url, NSMaxRange(last.0) == range.location {
+                merged[merged.count - 1].0.length += range.length
+            } else {
+                merged.append((range, url))
+            }
+        }
+        for (range, url) in merged.reversed() {
+            guard let image = images.image(for: url), image.size.height > 0 else { continue }
+            let font = text.attribute(.font, at: range.location, effectiveRange: nil) as? PlatformFont ?? theme.bodyFont
+            let height = ceil(font.ascender - font.descender)
+            let width = ceil(height * image.size.width / image.size.height)
+            let attachment = NSTextAttachment()
+            attachment.image = image
+            attachment.bounds = CGRect(x: 0, y: font.descender, width: width, height: height)
+            let replacement = NSMutableAttributedString(attachment: attachment)
+            var attributes = text.attributes(at: range.location, effectiveRange: nil)
+            attributes[.attachment] = attachment
+            replacement.addAttributes(attributes, range: NSRange(location: 0, length: replacement.length))
+            text.replaceCharacters(in: range, with: replacement)
+        }
     }
 
     /// The text of a table as tab-separated lines, for accessibility and

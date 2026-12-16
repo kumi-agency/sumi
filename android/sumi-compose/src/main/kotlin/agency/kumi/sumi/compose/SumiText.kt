@@ -1,10 +1,11 @@
 package agency.kumi.sumi.compose
 
 import agency.kumi.sumi.ffi.StyledText
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -59,3 +60,23 @@ fun StyledText.toAnnotatedString(
         addLink(LinkAnnotation.Url(url, linkInteractionListener = listener), run.start, run.end)
     }
 }
+
+/**
+ * Replaces each of [images] in [text] with inline content whose id is
+ * `sumi-image-<n>`, keeping the alternative text for accessibility.
+ */
+internal fun AnnotatedString.withInlineImages(images: List<InlineImage>): AnnotatedString {
+    if (images.isEmpty()) return this
+    val source = this
+    return buildAnnotatedString {
+        var position = 0
+        for ((n, image) in images.withIndex()) {
+            append(source.subSequence(position, image.start))
+            appendInlineContent(inlineImageId(n), source.text.substring(image.start, image.end))
+            position = image.end
+        }
+        append(source.subSequence(position, source.length))
+    }
+}
+
+internal fun inlineImageId(n: Int): String = "sumi-image-$n"

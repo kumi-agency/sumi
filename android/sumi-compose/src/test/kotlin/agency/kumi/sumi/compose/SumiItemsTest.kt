@@ -2,6 +2,7 @@ package agency.kumi.sumi.compose
 
 import agency.kumi.sumi.ffi.StreamParser
 import agency.kumi.sumi.ffi.parse
+import agency.kumi.sumi.ffi.setTaskChecked
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -96,5 +97,37 @@ class SumiItemsTest {
     fun emptyDocumentHasNoItems() {
         assertTrue(sumiItems(parse("").blocks).isEmpty())
         assertNull(sumiItems(parse("text").blocks).single().marker)
+    }
+
+    @Test
+    fun tasksCarryTheirItemPositionAndState() {
+        val markdown = "- [ ] a\n- [x] b\n  - [ ] c\n- plain\n"
+        val items = sumiItems(parse(markdown).blocks)
+        assertEquals(
+            listOf(false to 0, true to 1, false to 0),
+            items.mapNotNull { item -> item.task?.let { it.checked to it.index } },
+        )
+        assertNull(items.last().task)
+        val first = items.first().task!!
+        assertEquals("- [x] a\n- [x] b\n  - [ ] c\n- plain\n", setTaskChecked(markdown, first.itemId, true))
+        assertNull(setTaskChecked(markdown, items.last().id, true))
+    }
+
+    @Test
+    fun imageParagraphsBecomeImageRowsWhenAsked() {
+        val markdown = "![cat](cat.png)\n\n[![logo](logo.png \"Logo\")](https://example.com)\n\ntext ![i](i.png) more\n"
+        val blocks = parse(markdown).blocks
+        assertTrue(sumiItems(blocks).all { it.kind == SumiItemKind.Paragraph })
+        assertEquals(
+            listOf(
+                SumiItemKind.Image(SumiImage("cat.png", "cat", "")),
+                SumiItemKind.Image(SumiImage("logo.png", "logo", "Logo", "https://example.com")),
+                SumiItemKind.Paragraph,
+            ),
+            sumiItems(blocks, blockImages = true).map { it.kind },
+        )
+        val inline = inlineImages(blocks.last().text).single()
+        assertEquals(SumiImage("i.png", "i", ""), inline.image)
+        assertEquals("i", blocks.last().text.raw.substring(inline.start, inline.end))
     }
 }

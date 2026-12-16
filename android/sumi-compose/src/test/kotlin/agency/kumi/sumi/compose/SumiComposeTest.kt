@@ -3,6 +3,12 @@ package agency.kumi.sumi.compose
 import agency.kumi.sumi.ffi.parse
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.dp
@@ -100,5 +106,43 @@ class SumiComposeTest {
         // The wide table keeps its columns and scrolls past the 200 dp column.
         val last = compose.onNodeWithText("HeaderNumber8").getUnclippedBoundsInRoot()
         assertTrue("last column starts at ${last.left}", last.left > 200.dp)
+    }
+
+    @Test
+    fun taskBoxesReportTheNewState() {
+        val toggles = mutableListOf<Pair<Int, Boolean>>()
+        compose.setContent {
+            SumiColumn("- [ ] a\n- [x] b\n", onTaskToggle = { _, index, checked -> toggles.add(index to checked) })
+        }
+        val boxes = compose.onAllNodesWithTag("sumi-task")
+        boxes.assertCountEquals(2)
+        boxes[0].assertIsOff()
+        boxes[1].assertIsOn().performClick()
+        boxes[0].performClick()
+        assertEquals(listOf(1 to false, 0 to true), toggles)
+    }
+
+    @Test
+    fun readOnlyTaskBoxesAreNotToggleable() {
+        compose.setContent { SumiColumn("- [x] done\n") }
+        compose.onNodeWithTag("sumi-task")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Checked"))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun imagesUseTheHostSlotAndReportTaps() {
+        val taps = mutableListOf<Pair<String, String>>()
+        compose.setContent {
+            SumiColumn(
+                "![cat](cat.png)\n\nan ![icon](icon.png) inline\n",
+                onImageTap = { url, alt -> taps.add(url to alt) },
+                imageContent = { image, modifier -> BasicText("[${image.alt}]", modifier) },
+            )
+        }
+        compose.onNodeWithTag("sumi-image").assertExists().performClick()
+        compose.onNodeWithText("[icon]", useUnmergedTree = true).performClick()
+        assertEquals(listOf("cat.png" to "cat", "icon.png" to "icon"), taps)
     }
 }

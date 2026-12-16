@@ -15,6 +15,29 @@ public final class SumiDocumentView: UIView {
     /// Called by a code block's copy button with the code and its language.
     /// If `nil`, the code is copied to the general pasteboard.
     public var onCodeCopy: ((String, String?) -> Void)?
+    /// Called when a task list box is tapped, with the list item's block
+    /// id, its position in its list and the new checked state. Boxes can be
+    /// tapped only when this is set; the view does not change the box by
+    /// itself. Update the Markdown, for example with `setTaskChecked`, and
+    /// show it again.
+    public var onTaskToggle: ((UInt64, Int, Bool) -> Void)? {
+        didSet {
+            if (onTaskToggle == nil) != (oldValue == nil) { reconfigureAll() }
+        }
+    }
+    /// Called when an image on a row of its own is tapped, with its URL and
+    /// alternative text.
+    public var onImageTap: ((URL, String) -> Void)?
+    /// Loads images. Without a loader, images show as their alternative
+    /// text. Setting it forgets every loaded image.
+    public var imageLoader: SumiImageLoader? {
+        get { renderer.images.loader }
+        set {
+            renderer.images.loader = newValue
+            renderer.invalidateAll()
+            reloadAll()
+        }
+    }
 
     /// The theme. Setting it re-renders every row.
     public var theme: SumiTheme {
@@ -48,6 +71,19 @@ public final class SumiDocumentView: UIView {
         setUp()
     }
 
+    private func imageDidLoad(_ url: String) {
+        renderer.invalidateImage(url)
+        let rows = items.values.filter { item in
+            if case .image(let image) = item.kind { return image.url == url }
+            return false
+        }
+        setBlocks(blocks, reconfiguring: Set(rows.map(\.id)))
+    }
+
+    private func reconfigureAll() {
+        setBlocks(blocks, reconfiguring: Set(items.keys))
+    }
+
     /// Parses `markdown` and shows it.
     public func setMarkdown(_ markdown: String) {
         setBlocks(parse(markdown: markdown, options: nil).blocks)
@@ -55,13 +91,17 @@ public final class SumiDocumentView: UIView {
 
     /// Shows `blocks`, updating only rows whose content changed.
     public func setBlocks(_ blocks: [Block]) {
+        setBlocks(blocks, reconfiguring: [])
+    }
+
+    private func setBlocks(_ blocks: [Block], reconfiguring forced: Set<UInt64>) {
         self.blocks = blocks
         let newItems = renderer.items(for: blocks)
         var reconfigure: [UInt64] = []
         var reload: [UInt64] = []
         var map = [UInt64: SumiItem](minimumCapacity: newItems.count)
         for item in newItems {
-            if let old = items[item.id], !old.hasSameContent(as: item) {
+            if let old = items[item.id], forced.contains(item.id) || !old.hasSameContent(as: item) {
                 if Self.reuseIdentifier(old.kind) == Self.reuseIdentifier(item.kind) {
                     reconfigure.append(item.id)
                 } else {
@@ -98,6 +138,7 @@ public final class SumiDocumentView: UIView {
         case .code: return 1
         case .rule: return 2
         case .table: return 3
+        case .image: return 4
         }
     }
 
@@ -114,6 +155,7 @@ public final class SumiDocumentView: UIView {
             section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: inset, bottom: 12, trailing: inset)
             return section
         }
+        renderer.images.onLoad = { [weak self] url in self?.imageDidLoad(url) }
         collectionView = UICollectionView(frame: bounds, collectionViewLayout: layout)
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .clear
@@ -122,7 +164,10 @@ public final class SumiDocumentView: UIView {
 
         let text = UICollectionView.CellRegistration<SumiTextCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
-            cell.configure(item, theme: self.theme, onLinkTap: self.onLinkTap)
+            cell.configure(item, theme: self.theme, onLinkTap: self.onLinkTap) { [weak self] task in
+                self?.onTaskToggle?(task.itemId, task.index, !task.checked)
+            }
+            cell.tasksEnabled = self.onTaskToggle != nil
         }
         let code = UICollectionView.CellRegistration<SumiCodeCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
@@ -142,12 +187,24 @@ public final class SumiDocumentView: UIView {
             guard let self, let item = self.items[id] else { return }
             cell.configure(item, theme: self.theme, onLinkTap: self.onLinkTap)
         }
+        let image = UICollectionView.CellRegistration<SumiImageCell, UInt64> { [weak self] cell, _, id in
+            guard let self, let item = self.items[id], case .image(let info) = item.kind else { return }
+            cell.configure(item, image: self.renderer.images.image(for: info.url), theme: self.theme) { [weak self] in
+                guard let self else { return }
+                if let handler = self.onImageTap, let url = URL(string: info.url) {
+                    handler(url, info.alt)
+                } else if let link = info.link, let url = URL(string: link) {
+                    if let onLinkTap = self.onLinkTap { onLinkTap(url) } else { UIApplication.shared.open(url) }
+                }
+            }
+        }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] view, indexPath, id in
             let kind = self?.items[id]?.kind ?? .text
             switch Self.reuseIdentifier(kind) {
             case 1: return view.dequeueConfiguredReusableCell(using: code, for: indexPath, item: id)
             case 2: return view.dequeueConfiguredReusableCell(using: rule, for: indexPath, item: id)
             case 3: return view.dequeueConfiguredReusableCell(using: table, for: indexPath, item: id)
+            case 4: return view.dequeueConfiguredReusableCell(using: image, for: indexPath, item: id)
             default: return view.dequeueConfiguredReusableCell(using: text, for: indexPath, item: id)
             }
         }
@@ -220,6 +277,11 @@ final class SumiTextCell: UICollectionViewCell {
     private let textView = makeSumiTextView()
     private let markerLabel = UILabel()
     private let links = SumiLinkHandler()
+    private var onTask: ((SumiTask) -> Void)?
+    /// Whether the task box can be tapped.
+    var tasksEnabled = false {
+        didSet { updateMarkerInteraction() }
+    }
     private var bars: [UIView] = []
     private var item: SumiItem?
     private var theme = SumiTheme.default
@@ -232,6 +294,7 @@ final class SumiTextCell: UICollectionViewCell {
         textView.translatesAutoresizingMaskIntoConstraints = false
         markerLabel.translatesAutoresizingMaskIntoConstraints = false
         markerLabel.textAlignment = .right
+        markerLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toggleTask)))
         contentView.addSubview(textView)
         contentView.addSubview(markerLabel)
         leading = textView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor)
@@ -249,9 +312,15 @@ final class SumiTextCell: UICollectionViewCell {
         fatalError("init(coder:) is not supported")
     }
 
-    func configure(_ item: SumiItem, theme: SumiTheme, onLinkTap: ((URL) -> Void)?) {
+    func configure(
+        _ item: SumiItem,
+        theme: SumiTheme,
+        onLinkTap: ((URL) -> Void)?,
+        onTask: @escaping (SumiTask) -> Void
+    ) {
         self.item = item
         self.theme = theme
+        self.onTask = onTask
         links.onLinkTap = onLinkTap
         leading.constant = CGFloat(item.indent) * theme.indentWidth
         top.constant = item.spacingBefore
@@ -261,7 +330,23 @@ final class SumiTextCell: UICollectionViewCell {
         markerLabel.text = item.marker
         markerLabel.font = theme.bodyFont
         markerLabel.textColor = theme.secondaryTextColor
+        updateMarkerInteraction()
         setNeedsLayout()
+    }
+
+    private func updateMarkerInteraction() {
+        let task = item?.task
+        markerLabel.isUserInteractionEnabled = tasksEnabled && task != nil
+        markerLabel.isAccessibilityElement = task != nil
+        if let task {
+            markerLabel.accessibilityLabel = task.checked ? "Checked" : "Unchecked"
+            markerLabel.accessibilityTraits = tasksEnabled ? .button : .staticText
+        }
+    }
+
+    @objc private func toggleTask() {
+        guard tasksEnabled, let task = item?.task else { return }
+        onTask?(task)
     }
 
     override func layoutSubviews() {
@@ -509,6 +594,85 @@ final class SumiTableGridView: UIView {
             x += width
             context.fill(CGRect(x: min(x, size.width - line), y: 0, width: line, height: size.height))
         }
+    }
+}
+final class SumiImageCell: UICollectionViewCell {
+    private let imageView = UIImageView()
+    private let altLabel = UILabel()
+    private var bars: [UIView] = []
+    private var item: SumiItem?
+    private var image: PlatformImage?
+    private var theme = SumiTheme.default
+    private var onTap: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        imageView.contentMode = .scaleAspectFit
+        imageView.clipsToBounds = true
+        imageView.isUserInteractionEnabled = true
+        imageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        altLabel.numberOfLines = 0
+        altLabel.textAlignment = .center
+        contentView.addSubview(imageView)
+        imageView.addSubview(altLabel)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func configure(_ item: SumiItem, image: PlatformImage?, theme: SumiTheme, onTap: @escaping () -> Void) {
+        self.item = item
+        self.image = image
+        self.theme = theme
+        self.onTap = onTap
+        imageView.image = image
+        imageView.backgroundColor = image == nil ? theme.codeBackgroundColor : .clear
+        imageView.layer.cornerRadius = theme.codeCornerRadius
+        altLabel.isHidden = image != nil
+        if case .image(let info) = item.kind {
+            altLabel.text = info.alt
+            imageView.accessibilityLabel = info.alt
+        }
+        altLabel.font = theme.bodyFont
+        altLabel.textColor = theme.secondaryTextColor
+        imageView.isAccessibilityElement = true
+        imageView.accessibilityTraits = .image
+        setNeedsLayout()
+    }
+
+    private var leading: CGFloat { CGFloat(item?.indent ?? 0) * theme.indentWidth }
+
+    /// The size of the image on a row `width` points wide.
+    private func imageSize(width: CGFloat) -> CGSize {
+        guard let image, image.size.width > 0, image.size.height > 0 else {
+            let text = altLabel.sizeThatFits(CGSize(width: max(1, width - 2 * theme.codePadding), height: .greatestFiniteMagnitude))
+            return CGSize(width: width, height: ceil(text.height) + 2 * theme.codePadding)
+        }
+        let shown = min(image.size.width, width)
+        return CGSize(width: shown, height: ceil(shown * image.size.height / image.size.width))
+    }
+
+    override func preferredLayoutAttributesFitting(
+        _ attributes: UICollectionViewLayoutAttributes
+    ) -> UICollectionViewLayoutAttributes {
+        guard let item else { return attributes }
+        let result = attributes.copy() as! UICollectionViewLayoutAttributes
+        result.size.height = item.spacingBefore + imageSize(width: max(1, attributes.size.width - leading)).height
+        return result
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let item else { return }
+        let size = imageSize(width: max(1, contentView.bounds.width - leading))
+        imageView.frame = CGRect(origin: CGPoint(x: leading, y: item.spacingBefore), size: size)
+        altLabel.frame = imageView.bounds.insetBy(dx: theme.codePadding, dy: theme.codePadding)
+        layoutQuoteBars(&bars, in: contentView, item: item, theme: theme)
+    }
+
+    @objc private func tapped() {
+        onTap?()
     }
 }
 #endif

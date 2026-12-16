@@ -176,6 +176,15 @@ pub fn parse(markdown: String, options: Option<ParseOptions>) -> Document {
     sumi_core::parse_with_options(&markdown, &options).into()
 }
 
+/// Sets the checkbox of the GFM task list item `block_id` in `markdown`.
+///
+/// Returns the edited text, or `None` if `block_id` is not a task list item
+/// of `markdown`. Block ids do not change.
+#[uniffi::export]
+pub fn set_task_checked(markdown: String, block_id: u64, checked: bool) -> Option<String> {
+    sumi_core::set_task_checked(&markdown, block_id, checked)
+}
+
 /// Incremental parser for streaming Markdown, such as LLM output.
 ///
 /// The parser locks internally, so it can be shared across threads; calls on

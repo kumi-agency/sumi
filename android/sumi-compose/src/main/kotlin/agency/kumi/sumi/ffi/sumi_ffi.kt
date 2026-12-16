@@ -724,6 +724,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -740,6 +742,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
     fun uniffi_sumi_ffi_checksum_func_parse(
+): Short
+fun uniffi_sumi_ffi_checksum_func_set_task_checked(
 ): Short
 fun uniffi_sumi_ffi_checksum_method_streamparser_document(
 ): Short
@@ -811,6 +815,8 @@ fun uniffi_sumi_ffi_fn_method_streamparser_finish(`ptr`: Pointer,uniffi_out_err:
 fun uniffi_sumi_ffi_fn_method_streamparser_push_delta(`ptr`: Pointer,`chunk`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_sumi_ffi_fn_func_parse(`markdown`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_sumi_ffi_fn_func_set_task_checked(`markdown`: RustBuffer.ByValue,`blockId`: Long,`checked`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun ffi_sumi_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -939,6 +945,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_sumi_ffi_checksum_func_parse() != 28488.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_sumi_ffi_checksum_func_set_task_checked() != 12928.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_sumi_ffi_checksum_method_streamparser_document() != 46029.toShort()) {
@@ -2710,6 +2719,21 @@ public object FfiConverterSequenceTypeAlignment: FfiConverterRustBuffer<List<Ali
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_sumi_ffi_fn_func_parse(
         FfiConverterString.lower(`markdown`),FfiConverterOptionalTypeParseOptions.lower(`options`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Sets the checkbox of the GFM task list item `block_id` in `markdown`.
+         *
+         * Returns the edited text, or `None` if `block_id` is not a task list item
+         * of `markdown`. Block ids do not change.
+         */ fun `setTaskChecked`(`markdown`: kotlin.String, `blockId`: kotlin.ULong, `checked`: kotlin.Boolean): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_sumi_ffi_fn_func_set_task_checked(
+        FfiConverterString.lower(`markdown`),FfiConverterULong.lower(`blockId`),FfiConverterBoolean.lower(`checked`),_status)
 }
     )
     }

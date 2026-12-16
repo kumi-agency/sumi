@@ -29,12 +29,14 @@
 #![warn(missing_docs)]
 
 mod convert;
+mod edit;
 mod ir;
 mod normalize;
 mod optimistic;
 mod options;
 mod stream;
 
+pub use edit::set_task_checked;
 pub use ir::{
     table_of_contents, utf16_len, Alignment, Block, BlockKind, Document, SpanStyle, StyledText,
     TableRow, TextSpan, TocEntry,

@@ -51,6 +51,7 @@ public enum SumiAttributedText {
             var strike = false
             var dim = false
             var link: String?
+            var image: String?
             for span in text.spans where clamp(span.utf16Start) <= start && clamp(span.utf16End) >= end {
                 switch span.style {
                 case .strong: bold = true
@@ -58,7 +59,7 @@ public enum SumiAttributedText {
                 case .code: code = true
                 case .strikethrough: strike = true
                 case .link(let url, _): link = url
-                case .image: italic = true; dim = true
+                case .image(let url, _): italic = true; dim = true; image = url
                 case .html: dim = true
                 }
             }
@@ -78,6 +79,9 @@ public enum SumiAttributedText {
             }
             if dim {
                 result.addAttribute(.foregroundColor, value: theme.secondaryTextColor, range: range)
+            }
+            if let image {
+                result.addAttribute(.sumiImage, value: image, range: range)
             }
             if let link {
                 result.addAttribute(.sumiLink, value: link, range: range)

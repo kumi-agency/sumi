@@ -15,6 +15,33 @@ public final class SumiDocumentView: NSView {
     /// Called by a code block's copy button with the code and its language.
     /// If `nil`, the code is copied to the general pasteboard.
     public var onCodeCopy: ((String, String?) -> Void)?
+    /// Called when a task list box is clicked, with the list item's block
+    /// id, its position in its list and the new checked state. Boxes can be
+    /// clicked only when this is set; the view does not change the box by
+    /// itself. Update the Markdown, for example with `setTaskChecked`, and
+    /// show it again.
+    public var onTaskToggle: ((UInt64, Int, Bool) -> Void)? {
+        didSet {
+            if (onTaskToggle == nil) != (oldValue == nil), !items.isEmpty {
+                tableView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<items.count), columnIndexes: IndexSet(integer: 0))
+            }
+        }
+    }
+    /// Called when an image on a row of its own is clicked, with its URL
+    /// and alternative text.
+    public var onImageTap: ((URL, String) -> Void)?
+    /// Loads images. Without a loader, images show as their alternative
+    /// text. Setting it forgets every loaded image.
+    public var imageLoader: SumiImageLoader? {
+        get { renderer.images.loader }
+        set {
+            renderer.images.loader = newValue
+            renderer.invalidateAll()
+            heights.removeAll()
+            items = renderer.items(for: blocks)
+            tableView.reloadData()
+        }
+    }
 
     /// The theme. Setting it re-renders every row.
     public var theme: SumiTheme {
@@ -113,6 +140,7 @@ public final class SumiDocumentView: NSView {
     }
 
     private func setUp() {
+        renderer.images.onLoad = { [weak self] url in self?.imageDidLoad(url) }
         scrollView.frame = bounds
         scrollView.autoresizingMask = [.width, .height]
         scrollView.hasVerticalScroller = true
@@ -134,6 +162,40 @@ public final class SumiDocumentView: NSView {
         tableView.delegate = self
         scrollView.documentView = tableView
         tableView.sizeLastColumnToFit()
+    }
+
+    private func imageDidLoad(_ url: String) {
+        renderer.invalidateImage(url)
+        let old = items
+        items = renderer.items(for: blocks)
+        var changed = IndexSet()
+        for (row, item) in items.enumerated() {
+            var shows = false
+            if case .image(let image) = item.kind { shows = image.url == url }
+            if shows || row >= old.count || !old[row].hasSameContent(as: item) {
+                changed.insert(row)
+                heights[item.id] = nil
+            }
+        }
+        guard !changed.isEmpty else { return }
+        tableView.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integer: 0))
+        tableView.noteHeightOfRows(withIndexesChanged: changed)
+    }
+
+    fileprivate func toggle(_ task: SumiTask) {
+        onTaskToggle?(task.itemId, task.index, !task.checked)
+    }
+
+    fileprivate func tap(_ image: SumiImage) {
+        if let onImageTap, let url = URL(string: image.url) {
+            onImageTap(url, image.alt)
+        } else if let link = image.link, let url = URL(string: link) {
+            if let onLinkTap { onLinkTap(url) } else { NSWorkspace.shared.open(url) }
+        }
+    }
+
+    fileprivate func loadedImage(_ url: String) -> PlatformImage? {
+        renderer.images.image(for: url)
     }
 
     fileprivate func copy(_ item: SumiItem) {
@@ -165,6 +227,11 @@ public final class SumiDocumentView: NSView {
         case .table:
             let table = item.table?.layout(width: layout.textWidth, measurer: measurer).size.height ?? 0
             height = layout.top + table + SumiTableRow.scrollerAllowance
+        case .image(let image):
+            height = layout.top + SumiImageRow.size(
+                of: renderer.images.image(for: image.url), alt: item.text, width: layout.textWidth,
+                theme: theme, measurer: measurer
+            ).height
         }
         let result = ceil(max(height, 1))
         heights[item.id] = (width, result)
@@ -191,6 +258,7 @@ extension SumiDocumentView: NSTableViewDataSource, NSTableViewDelegate {
         case .code: identifier = SumiCodeRow.identifier
         case .table: identifier = SumiTableRow.identifier
         case .rule: identifier = SumiRuleRow.identifier
+        case .image: identifier = SumiImageRow.identifier
         }
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? SumiRow ?? {
             switch item.kind {
@@ -198,6 +266,7 @@ extension SumiDocumentView: NSTableViewDataSource, NSTableViewDelegate {
             case .code: return SumiCodeRow()
             case .table: return SumiTableRow()
             case .rule: return SumiRuleRow()
+            case .image: return SumiImageRow()
             }
         }()
         view.document = self
@@ -277,13 +346,14 @@ class SumiRow: NSTableCellView {
 final class SumiTextRow: SumiRow, NSTextViewDelegate {
     static let identifier = NSUserInterfaceItemIdentifier("SumiTextRow")
     private let text = makeSumiTextView()
-    private let marker = NSTextField(labelWithString: "")
+    private let marker = SumiMarkerField(labelWithString: "")
 
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
         text.delegate = self
         marker.alignment = .right
+        marker.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(toggleTask)))
         addSubview(text)
         addSubview(marker)
     }
@@ -300,6 +370,19 @@ final class SumiTextRow: SumiRow, NSTextViewDelegate {
         marker.stringValue = item.marker ?? ""
         marker.font = theme.bodyFont
         marker.textColor = theme.secondaryTextColor
+        let clickable = item.task != nil && document?.onTaskToggle != nil
+        marker.gestureRecognizers.forEach { $0.isEnabled = clickable }
+        marker.onPress = clickable ? { [weak self] in self?.toggleTask() } : nil
+        marker.setAccessibilityRole(item.task == nil ? .staticText : (clickable ? .checkBox : .staticText))
+        if let task = item.task {
+            marker.setAccessibilityValue(task.checked ? 1 : 0)
+            marker.setAccessibilityLabel(task.checked ? "Checked" : "Unchecked")
+        }
+    }
+
+    @objc private func toggleTask() {
+        guard let task = item?.task else { return }
+        document?.toggle(task)
     }
 
     override func layout() {
@@ -342,6 +425,17 @@ private func makeSumiTextView() -> NSTextView {
     text.isVerticallyResizable = false
     text.isHorizontallyResizable = false
     return text
+}
+
+/// A list marker that VoiceOver can press when it is a task box.
+final class SumiMarkerField: NSTextField {
+    var onPress: (() -> Void)?
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let onPress else { return false }
+        onPress()
+        return true
+    }
 }
 
 final class SumiCodeRow: SumiRow {
@@ -542,6 +636,68 @@ final class SumiTableGridView: NSView {
             x += width
             NSRect(x: min(x, size.width - line), y: 0, width: line, height: size.height).fill()
         }
+    }
+}
+final class SumiImageRow: SumiRow {
+    static let identifier = NSUserInterfaceItemIdentifier("SumiImageRow")
+    private let imageView = NSImageView()
+    private let alt = NSTextField(wrappingLabelWithString: "")
+    private var image: PlatformImage?
+
+    /// The size of an image row's content `width` points wide.
+    static func size(
+        of image: PlatformImage?,
+        alt: NSAttributedString,
+        width: CGFloat,
+        theme: SumiTheme,
+        measurer: SumiTextMeasurer
+    ) -> CGSize {
+        guard let image, image.size.width > 0, image.size.height > 0 else {
+            let text = measurer.size(of: alt, width: max(1, width - 2 * theme.codePadding))
+            return CGSize(width: width, height: text.height + 2 * theme.codePadding)
+        }
+        let shown = min(image.size.width, width)
+        return CGSize(width: shown, height: ceil(shown * image.size.height / image.size.width))
+    }
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.wantsLayer = true
+        imageView.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(clicked)))
+        alt.alignment = .center
+        addSubview(imageView)
+        imageView.addSubview(alt)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func configure(_ item: SumiItem, theme: SumiTheme, inset: NSEdgeInsets) {
+        super.configure(item, theme: theme, inset: inset)
+        guard case .image(let info) = item.kind else { return }
+        image = document?.loadedImage(info.url)
+        imageView.image = image
+        imageView.layer?.backgroundColor = image == nil ? theme.codeBackgroundColor.cgColor : nil
+        imageView.layer?.cornerRadius = theme.codeCornerRadius
+        imageView.setAccessibilityLabel(info.alt)
+        alt.isHidden = image != nil
+        alt.attributedStringValue = item.text
+    }
+
+    override func layout() {
+        super.layout()
+        guard let item, let layout = rowLayout else { return }
+        let measurer = document?.measurer ?? .main
+        let size = Self.size(of: image, alt: item.text, width: layout.textWidth, theme: theme, measurer: measurer)
+        imageView.frame = NSRect(origin: NSPoint(x: layout.left, y: layout.top), size: size)
+        alt.frame = imageView.bounds.insetBy(dx: theme.codePadding, dy: theme.codePadding)
+    }
+
+    @objc private func clicked() {
+        if let item, case .image(let info) = item.kind { document?.tap(info) }
     }
 }
 #endif

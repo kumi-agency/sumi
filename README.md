@@ -127,7 +127,24 @@ SUMI_LOCAL_FFI=1 swift build
 Tables size their columns to their content. When a table is too wide,
 columns with long text wrap first, down to their longest word, and past
 that the table scrolls horizontally; the Android renderer does the same.
-Images are shown as their alternative text for now.
+
+Task list boxes are read only until you pass `onTaskToggle`. The view does
+not change the box by itself: it reports the list item's block id and the new
+state, and `setTaskChecked` rewrites that one box in the Markdown source.
+
+```swift
+SumiView(markdown: note, onTaskToggle: { itemId, _, checked in
+    if let updated = setTaskChecked(markdown: note, blockId: itemId, checked: checked) {
+        note = updated
+    }
+})
+```
+
+Sumi does not download images. Pass an `imageLoader` (for example one built
+on `URLSession`, Kingfisher or SDWebImage) to show them: a paragraph that
+holds only an image becomes a full-width row, and other images are drawn in
+the line, one line high. `onImageTap` reports taps on image rows. Without a
+loader, images show as their alternative text.
 
 ## Android
 
@@ -154,6 +171,20 @@ fun ChatMessage(reply: Flow<String>) {
   Compose state.
 - `SumiTheme.Light`, `SumiTheme.Dark` and `defaultSumiTheme()` set text
   styles, colors and spacing.
+- `onTaskToggle` makes task list boxes toggleable; update the Markdown with
+  `setTaskChecked`, as on Apple platforms.
+- `imageContent` draws images with the image loader of your choice, for
+  example Coil:
+
+```kotlin
+SumiColumn(
+    markdown,
+    imageContent = { image, modifier ->
+        AsyncImage(model = image.url, contentDescription = null, modifier = modifier)
+    },
+    onImageTap = { url, alt -> /* show the image */ },
+)
+```
 
 Build the native libraries, then the library:
 

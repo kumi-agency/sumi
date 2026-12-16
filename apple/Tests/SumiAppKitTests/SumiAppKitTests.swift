@@ -90,6 +90,56 @@ final class SumiAppKitTests: XCTestCase {
         XCTAssertGreaterThan(height, 2 * SumiTheme.default.bodyFont.pointSize)
     }
 
+    func testTaskBoxesReportTheNewState() throws {
+        let view = makeView()
+        view.setMarkdown("- [ ] first\n- [x] second\n")
+        view.layoutSubtreeIfNeeded()
+        let row = try XCTUnwrap(view.tableView.view(atColumn: 0, row: 1, makeIfNecessary: true))
+        let marker = try XCTUnwrap(markers(in: row).first)
+        XCTAssertEqual(marker.accessibilityRole(), .staticText)
+        XCTAssertFalse(marker.accessibilityPerformPress())
+
+        var toggles: [(Int, Bool)] = []
+        view.onTaskToggle = { _, index, checked in toggles.append((index, checked)) }
+        view.layoutSubtreeIfNeeded()
+        let interactive = try XCTUnwrap(view.tableView.view(atColumn: 0, row: 1, makeIfNecessary: true))
+        let box = try XCTUnwrap(markers(in: interactive).first)
+        XCTAssertEqual(box.accessibilityRole(), .checkBox)
+        XCTAssertTrue(box.accessibilityPerformPress())
+        XCTAssertEqual(toggles.map(\.0), [1])
+        XCTAssertEqual(toggles.map(\.1), [false])
+    }
+
+    @MainActor
+    func testImageRowLoadsThroughTheLoader() async throws {
+        let view = makeView()
+        let loaded = expectation(description: "image loaded")
+        view.imageLoader = { url in
+            XCTAssertEqual(url.absoluteString, "https://example.com/cat.png")
+            return NSImage(size: NSSize(width: 200, height: 100))
+        }
+        view.setMarkdown("![cat](https://example.com/cat.png)\n\nafter\n")
+        view.layoutSubtreeIfNeeded()
+        let image = SumiImage(url: "https://example.com/cat.png", alt: "cat", title: "", link: nil)
+        XCTAssertEqual(view.items.first?.kind, .image(image))
+        let placeholder = view.tableView.rect(ofRow: 0).height
+
+        Task { @MainActor in
+            while view.tableView.rect(ofRow: 0).height == placeholder {
+                try await Task.sleep(nanoseconds: 10_000_000)
+                view.layoutSubtreeIfNeeded()
+            }
+            loaded.fulfill()
+        }
+        await fulfillment(of: [loaded], timeout: 10)
+        XCTAssertGreaterThanOrEqual(view.tableView.rect(ofRow: 0).height, 100)
+    }
+
+    private func markers(in view: NSView) -> [NSTextField] {
+        if let field = view as? NSTextField, view.className.contains("SumiMarkerField") { return [field] }
+        return view.subviews.flatMap { markers(in: $0) }
+    }
+
     private func textViews(in view: NSView) -> [NSTextView] {
         if let text = view as? NSTextView { return [text] }
         return view.subviews.flatMap { textViews(in: $0) }

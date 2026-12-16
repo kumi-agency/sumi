@@ -8,6 +8,7 @@ import agency.kumi.sumi.ffi.SpanStyle
 import agency.kumi.sumi.ffi.StreamParser
 import agency.kumi.sumi.ffi.SumiException
 import agency.kumi.sumi.ffi.parse
+import agency.kumi.sumi.ffi.setTaskChecked
 
 fun check(condition: Boolean, message: String) {
     if (!condition) throw AssertionError(message)
@@ -63,5 +64,10 @@ fun main() {
     check(open.text.raw == "Some bold" && open.text.spans[0].style == SpanStyle.Strong, "optimistic inline")
     check(optimistic.finish().tail.last().text.raw == "Some **bold", "finish restores literal markers")
     optimistic.close()
+
+    // Toggling a task list box rewrites only that box.
+    val tasks = "- [ ] 买菜\n- [x] done\n"
+    val item = parse(tasks).blocks.first { it.kind is BlockKind.ListItem }
+    check(setTaskChecked(tasks, item.id, true) == "- [x] 买菜\n- [x] done\n", "setTaskChecked")
     println("Kotlin bindings OK: ${doc.blocks.size} blocks, ${lastSeq} patches")
 }

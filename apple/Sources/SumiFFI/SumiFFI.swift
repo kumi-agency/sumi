@@ -2171,6 +2171,21 @@ public func parse(markdown: String, options: ParseOptions? = nil) -> Document  {
     )
 })
 }
+/**
+ * Sets the checkbox of the GFM task list item `block_id` in `markdown`.
+ *
+ * Returns the edited text, or `None` if `block_id` is not a task list item
+ * of `markdown`. Block ids do not change.
+ */
+public func setTaskChecked(markdown: String, blockId: UInt64, checked: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_sumi_ffi_fn_func_set_task_checked(
+        FfiConverterString.lower(markdown),
+        FfiConverterUInt64.lower(blockId),
+        FfiConverterBool.lower(checked),$0
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -2188,6 +2203,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_sumi_ffi_checksum_func_parse() != 28488) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sumi_ffi_checksum_func_set_task_checked() != 12928) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sumi_ffi_checksum_method_streamparser_document() != 46029) {
