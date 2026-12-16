@@ -292,10 +292,13 @@ public final class SumiRenderer {
         case .heading(let level):
             result = NSMutableAttributedString(attributedString: SumiAttributedText.make(
                 block.text, font: theme.headingFont(level: Int(level)), color: theme.textColor, theme: theme))
-        case .codeBlock:
+        case .codeBlock(let language, _):
             result = NSMutableAttributedString(string: block.text.raw, attributes: [
                 .font: theme.codeFont, .foregroundColor: theme.textColor,
             ])
+            if let colors = theme.syntaxColors, let language, !language.isEmpty {
+                SumiRenderer.highlight(result, language: language, colors: colors)
+            }
         case .htmlBlock:
             result = NSMutableAttributedString(string: block.text.raw, attributes: [
                 .font: theme.codeFont, .foregroundColor: theme.secondaryTextColor,
@@ -311,6 +314,16 @@ public final class SumiRenderer {
         result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: result.length))
         if images.isEnabled { insertInlineImages(into: result) }
         return result
+    }
+
+    /// Colors the tokens of the code in `text`.
+    static func highlight(_ text: NSMutableAttributedString, language: String, colors: SumiSyntaxColors) {
+        let length = UInt32(text.length)
+        for token in highlightCode(code: text.string, language: language) {
+            guard let color = colors.color(for: token.kind), token.utf16End <= length else { continue }
+            let range = NSRange(location: Int(token.utf16Start), length: Int(token.utf16End - token.utf16Start))
+            text.addAttribute(.foregroundColor, value: color, range: range)
+        }
     }
 
     /// Replaces the alternative text of inline images that have loaded with

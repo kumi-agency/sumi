@@ -12,6 +12,10 @@
 #   build/apple/SumiFFIC.xcframework       binary target for SwiftPM
 #   build/apple/SumiFFIC.xcframework.zip   archive for GitHub Releases, with its checksum
 #   apple/Sources/SumiFFI/SumiFFI.swift    generated Swift API (checked in)
+#
+# SUMI_CARGO_ARGS adds cargo arguments, for example to keep syntax
+# highlighting for some languages only:
+#   SUMI_CARGO_ARGS="--no-default-features --features sumi-highlight/swift" scripts/build-xcframework.sh
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,7 +28,8 @@ export IPHONEOS_DEPLOYMENT_TARGET=16.0
 export MACOSX_DEPLOYMENT_TARGET=13.0
 
 for t in "${targets[@]}"; do
-  cargo build --release -p sumi-ffi --target "$t"
+  # shellcheck disable=SC2086 # word splitting is intended
+  cargo build --release -p sumi-ffi --target "$t" ${SUMI_CARGO_ARGS:-}
 done
 
 rm -rf "$out"

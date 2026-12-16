@@ -11,6 +11,10 @@
 #   kotlin/agency/kumi/sumi/ffi/sumi_ffi.kt
 # The Kotlin bindings are also copied into android/sumi-compose, where they
 # are checked in.
+#
+# SUMI_CARGO_ARGS adds cargo arguments, for example to keep syntax
+# highlighting for some languages only:
+#   SUMI_CARGO_ARGS="--no-default-features --features sumi-highlight/kotlin" scripts/build-android.sh
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,7 +29,7 @@ CARGO_PROFILE_RELEASE_STRIP=symbols cargo ndk \
   -t arm64-v8a -t armeabi-v7a -t x86_64 -t x86 \
   --platform "$min_api" \
   -o "$out/jniLibs" \
-  build --release -p sumi-ffi
+  build --release -p sumi-ffi ${SUMI_CARGO_ARGS:-} # word splitting is intended
 
 "$root/scripts/generate-bindings.sh" "$out/generated"
 mkdir -p "$out/kotlin"

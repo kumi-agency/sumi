@@ -726,6 +726,10 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -741,7 +745,11 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 // when the library is loaded.
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
-    fun uniffi_sumi_ffi_checksum_func_parse(
+    fun uniffi_sumi_ffi_checksum_func_highlight_code(
+): Short
+fun uniffi_sumi_ffi_checksum_func_highlight_languages(
+): Short
+fun uniffi_sumi_ffi_checksum_func_parse(
 ): Short
 fun uniffi_sumi_ffi_checksum_func_set_task_checked(
 ): Short
@@ -813,6 +821,10 @@ fun uniffi_sumi_ffi_fn_method_streamparser_document(`ptr`: Pointer,uniffi_out_er
 fun uniffi_sumi_ffi_fn_method_streamparser_finish(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_sumi_ffi_fn_method_streamparser_push_delta(`ptr`: Pointer,`chunk`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_sumi_ffi_fn_func_highlight_code(`code`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_sumi_ffi_fn_func_highlight_languages(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_sumi_ffi_fn_func_parse(`markdown`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -944,6 +956,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if (lib.uniffi_sumi_ffi_checksum_func_highlight_code() != 7215.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_sumi_ffi_checksum_func_highlight_languages() != 11334.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_sumi_ffi_checksum_func_parse() != 28488.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1625,6 +1643,45 @@ public object FfiConverterTypeBlock: FfiConverterRustBuffer<Block> {
 
 
 /**
+ * One token of highlighted code, with UTF-16 offsets into the code.
+ */
+data class CodeToken (
+    var `kind`: CodeTokenKind, 
+    var `utf16Start`: kotlin.UInt, 
+    var `utf16End`: kotlin.UInt
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCodeToken: FfiConverterRustBuffer<CodeToken> {
+    override fun read(buf: ByteBuffer): CodeToken {
+        return CodeToken(
+            FfiConverterTypeCodeTokenKind.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CodeToken) = (
+            FfiConverterTypeCodeTokenKind.allocationSize(value.`kind`) +
+            FfiConverterUInt.allocationSize(value.`utf16Start`) +
+            FfiConverterUInt.allocationSize(value.`utf16End`)
+    )
+
+    override fun write(value: CodeToken, buf: ByteBuffer) {
+            FfiConverterTypeCodeTokenKind.write(value.`kind`, buf)
+            FfiConverterUInt.write(value.`utf16Start`, buf)
+            FfiConverterUInt.write(value.`utf16End`, buf)
+    }
+}
+
+
+
+/**
  * A parsed Markdown document.
  */
 data class Document (
@@ -2171,6 +2228,77 @@ public object FfiConverterTypeBlockKind : FfiConverterRustBuffer<BlockKind>{
 
 
 /**
+ * What a code token is. Code between tokens is plain text.
+ */
+
+enum class CodeTokenKind {
+    
+    /**
+     * A reserved word, such as `fn`, `if` or `return`.
+     */
+    KEYWORD,
+    /**
+     * A type name.
+     */
+    TYPE,
+    /**
+     * A built-in constant, such as `true` or `nil`.
+     */
+    CONSTANT,
+    /**
+     * A string or character literal.
+     */
+    STRING,
+    /**
+     * A number literal.
+     */
+    NUMBER,
+    /**
+     * A comment.
+     */
+    COMMENT,
+    /**
+     * The name of a called or declared function, or a macro.
+     */
+    FUNCTION,
+    /**
+     * An attribute, annotation, decorator or preprocessor directive.
+     */
+    ATTRIBUTE,
+    /**
+     * A variable reference in shell code, such as `$HOME`.
+     */
+    VARIABLE,
+    /**
+     * A key in a data format, such as a JSON object key.
+     */
+    PROPERTY;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCodeTokenKind: FfiConverterRustBuffer<CodeTokenKind> {
+    override fun read(buf: ByteBuffer) = try {
+        CodeTokenKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CodeTokenKind) = 4UL
+
+    override fun write(value: CodeTokenKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * How a soft line break appears in the plain text.
  */
 
@@ -2551,6 +2679,34 @@ public object FfiConverterOptionalTypeParseOptions: FfiConverterRustBuffer<Parse
 /**
  * @suppress
  */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeBlock: FfiConverterRustBuffer<List<Block>> {
     override fun read(buf: ByteBuffer): List<Block> {
         val len = buf.getInt()
@@ -2569,6 +2725,34 @@ public object FfiConverterSequenceTypeBlock: FfiConverterRustBuffer<List<Block>>
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeBlock.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCodeToken: FfiConverterRustBuffer<List<CodeToken>> {
+    override fun read(buf: ByteBuffer): List<CodeToken> {
+        val len = buf.getInt()
+        return List<CodeToken>(len) {
+            FfiConverterTypeCodeToken.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CodeToken>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCodeToken.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CodeToken>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCodeToken.write(it, buf)
         }
     }
 }
@@ -2712,6 +2896,34 @@ public object FfiConverterSequenceTypeAlignment: FfiConverterRustBuffer<List<Ali
         }
     }
 }
+        /**
+         * Splits code into semantic tokens for syntax highlighting. `language` is
+         * a code block's info string, such as `rust` or `ts`.
+         *
+         * Returns no tokens for unknown languages, including languages left out of
+         * the build (see the `highlight` feature of this crate).
+         */ fun `highlightCode`(`code`: kotlin.String, `language`: kotlin.String): List<CodeToken> {
+            return FfiConverterSequenceTypeCodeToken.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_sumi_ffi_fn_func_highlight_code(
+        FfiConverterString.lower(`code`),FfiConverterString.lower(`language`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The language names and aliases that [`highlight_code`] knows.
+         */ fun `highlightLanguages`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_sumi_ffi_fn_func_highlight_languages(
+        _status)
+}
+    )
+    }
+    
+
         /**
          * Parses a Markdown document.
          */ fun `parse`(`markdown`: kotlin.String, `options`: ParseOptions? = null): Document {

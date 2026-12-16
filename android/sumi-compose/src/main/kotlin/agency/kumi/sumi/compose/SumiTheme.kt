@@ -1,5 +1,6 @@
 package agency.kumi.sumi.compose
 
+import agency.kumi.sumi.ffi.CodeTokenKind
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -56,6 +57,8 @@ data class SumiTheme(
     val tableCellPaddingVertical: Dp = 6.dp,
     /** Widest a table column grows before its text wraps, padding not included. */
     val tableMaxColumnWidth: Dp = 280.dp,
+    /** Colors of syntax highlighting in code blocks, or `null` for plain code. */
+    val syntaxColors: SumiSyntaxColors? = SumiSyntaxColors.Light,
 ) {
     /** The bold style of a heading level (1 to 6). */
     fun headingStyle(level: Int): TextStyle {
@@ -93,6 +96,7 @@ data class SumiTheme(
             codeBackgroundColor = Color(0x1FFFFFFF),
             quoteBarColor = Color(0x4DFFFFFF),
             ruleColor = Color(0x29FFFFFF),
+            syntaxColors = SumiSyntaxColors.Dark,
         )
     }
 }
@@ -100,3 +104,65 @@ data class SumiTheme(
 /** [SumiTheme.Dark] when the system is in dark mode, otherwise [SumiTheme.Light]. */
 @Composable
 fun defaultSumiTheme(): SumiTheme = if (isSystemInDarkTheme()) SumiTheme.Dark else SumiTheme.Light
+
+/**
+ * Colors of the token kinds of highlighted code. A kind whose color is
+ * [Color.Unspecified] is drawn in the code block's text color.
+ */
+@Immutable
+data class SumiSyntaxColors(
+    val keyword: Color = Color.Unspecified,
+    val type: Color = Color.Unspecified,
+    val constant: Color = Color.Unspecified,
+    val string: Color = Color.Unspecified,
+    val number: Color = Color.Unspecified,
+    val comment: Color = Color.Unspecified,
+    val function: Color = Color.Unspecified,
+    val attribute: Color = Color.Unspecified,
+    val variable: Color = Color.Unspecified,
+    val property: Color = Color.Unspecified,
+) {
+    /** The color of a token kind. */
+    fun color(kind: CodeTokenKind): Color = when (kind) {
+        CodeTokenKind.KEYWORD -> keyword
+        CodeTokenKind.TYPE -> type
+        CodeTokenKind.CONSTANT -> constant
+        CodeTokenKind.STRING -> string
+        CodeTokenKind.NUMBER -> number
+        CodeTokenKind.COMMENT -> comment
+        CodeTokenKind.FUNCTION -> function
+        CodeTokenKind.ATTRIBUTE -> attribute
+        CodeTokenKind.VARIABLE -> variable
+        CodeTokenKind.PROPERTY -> property
+    }
+
+    companion object {
+        /** Colors for light backgrounds. */
+        val Light = SumiSyntaxColors(
+            keyword = Color(0xFFAD3DA4),
+            type = Color(0xFF703DAA),
+            constant = Color(0xFF3E2FB0),
+            string = Color(0xFFC41A16),
+            number = Color(0xFF1C00CF),
+            comment = Color(0xFF6E7781),
+            function = Color(0xFF326D74),
+            attribute = Color(0xFF8A4C08),
+            variable = Color(0xFF2E7D32),
+            property = Color(0xFF326D74),
+        )
+
+        /** Colors for dark backgrounds. */
+        val Dark = SumiSyntaxColors(
+            keyword = Color(0xFFFF7AB2),
+            type = Color(0xFFDABAFF),
+            constant = Color(0xFFB281EB),
+            string = Color(0xFFFF8170),
+            number = Color(0xFFD9C97C),
+            comment = Color(0xFF8B949E),
+            function = Color(0xFF78C2B3),
+            attribute = Color(0xFFFFA14F),
+            variable = Color(0xFF8BD17C),
+            property = Color(0xFF78C2B3),
+        )
+    }
+}

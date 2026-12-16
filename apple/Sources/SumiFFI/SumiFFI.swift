@@ -821,6 +821,87 @@ public func FfiConverterTypeBlock_lower(_ value: Block) -> RustBuffer {
 
 
 /**
+ * One token of highlighted code, with UTF-16 offsets into the code.
+ */
+public struct CodeToken {
+    public var kind: CodeTokenKind
+    public var utf16Start: UInt32
+    public var utf16End: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: CodeTokenKind, utf16Start: UInt32, utf16End: UInt32) {
+        self.kind = kind
+        self.utf16Start = utf16Start
+        self.utf16End = utf16End
+    }
+}
+
+#if compiler(>=6)
+extension CodeToken: Sendable {}
+#endif
+
+
+extension CodeToken: Equatable, Hashable {
+    public static func ==(lhs: CodeToken, rhs: CodeToken) -> Bool {
+        if lhs.kind != rhs.kind {
+            return false
+        }
+        if lhs.utf16Start != rhs.utf16Start {
+            return false
+        }
+        if lhs.utf16End != rhs.utf16End {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(kind)
+        hasher.combine(utf16Start)
+        hasher.combine(utf16End)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCodeToken: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CodeToken {
+        return
+            try CodeToken(
+                kind: FfiConverterTypeCodeTokenKind.read(from: &buf), 
+                utf16Start: FfiConverterUInt32.read(from: &buf), 
+                utf16End: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CodeToken, into buf: inout [UInt8]) {
+        FfiConverterTypeCodeTokenKind.write(value.kind, into: &buf)
+        FfiConverterUInt32.write(value.utf16Start, into: &buf)
+        FfiConverterUInt32.write(value.utf16End, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCodeToken_lift(_ buf: RustBuffer) throws -> CodeToken {
+    return try FfiConverterTypeCodeToken.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCodeToken_lower(_ value: CodeToken) -> RustBuffer {
+    return FfiConverterTypeCodeToken.lower(value)
+}
+
+
+/**
  * A parsed Markdown document.
  */
 public struct Document {
@@ -1645,6 +1726,165 @@ extension BlockKind: Equatable, Hashable {}
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * What a code token is. Code between tokens is plain text.
+ */
+
+public enum CodeTokenKind {
+    
+    /**
+     * A reserved word, such as `fn`, `if` or `return`.
+     */
+    case keyword
+    /**
+     * A type name.
+     */
+    case type
+    /**
+     * A built-in constant, such as `true` or `nil`.
+     */
+    case constant
+    /**
+     * A string or character literal.
+     */
+    case string
+    /**
+     * A number literal.
+     */
+    case number
+    /**
+     * A comment.
+     */
+    case comment
+    /**
+     * The name of a called or declared function, or a macro.
+     */
+    case function
+    /**
+     * An attribute, annotation, decorator or preprocessor directive.
+     */
+    case attribute
+    /**
+     * A variable reference in shell code, such as `$HOME`.
+     */
+    case variable
+    /**
+     * A key in a data format, such as a JSON object key.
+     */
+    case property
+}
+
+
+#if compiler(>=6)
+extension CodeTokenKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCodeTokenKind: FfiConverterRustBuffer {
+    typealias SwiftType = CodeTokenKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CodeTokenKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .keyword
+        
+        case 2: return .type
+        
+        case 3: return .constant
+        
+        case 4: return .string
+        
+        case 5: return .number
+        
+        case 6: return .comment
+        
+        case 7: return .function
+        
+        case 8: return .attribute
+        
+        case 9: return .variable
+        
+        case 10: return .property
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CodeTokenKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .keyword:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .type:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .constant:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .string:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .number:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .comment:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .function:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .attribute:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .variable:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .property:
+            writeInt(&buf, Int32(10))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCodeTokenKind_lift(_ buf: RustBuffer) throws -> CodeTokenKind {
+    return try FfiConverterTypeCodeTokenKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCodeTokenKind_lower(_ value: CodeTokenKind) -> RustBuffer {
+    return FfiConverterTypeCodeTokenKind.lower(value)
+}
+
+
+extension CodeTokenKind: Equatable, Hashable {}
+
+
+
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * How a soft line break appears in the plain text.
  */
 
@@ -2014,6 +2254,31 @@ fileprivate struct FfiConverterOptionTypeParseOptions: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]
+
+    public static func write(_ value: [String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [String]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeBlock: FfiConverterRustBuffer {
     typealias SwiftType = [Block]
 
@@ -2031,6 +2296,31 @@ fileprivate struct FfiConverterSequenceTypeBlock: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeBlock.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCodeToken: FfiConverterRustBuffer {
+    typealias SwiftType = [CodeToken]
+
+    public static func write(_ value: [CodeToken], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCodeToken.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CodeToken] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CodeToken]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCodeToken.read(from: &buf))
         }
         return seq
     }
@@ -2161,6 +2451,30 @@ fileprivate struct FfiConverterSequenceTypeAlignment: FfiConverterRustBuffer {
     }
 }
 /**
+ * Splits code into semantic tokens for syntax highlighting. `language` is
+ * a code block's info string, such as `rust` or `ts`.
+ *
+ * Returns no tokens for unknown languages, including languages left out of
+ * the build (see the `highlight` feature of this crate).
+ */
+public func highlightCode(code: String, language: String) -> [CodeToken]  {
+    return try!  FfiConverterSequenceTypeCodeToken.lift(try! rustCall() {
+    uniffi_sumi_ffi_fn_func_highlight_code(
+        FfiConverterString.lower(code),
+        FfiConverterString.lower(language),$0
+    )
+})
+}
+/**
+ * The language names and aliases that [`highlight_code`] knows.
+ */
+public func highlightLanguages() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_sumi_ffi_fn_func_highlight_languages($0
+    )
+})
+}
+/**
  * Parses a Markdown document.
  */
 public func parse(markdown: String, options: ParseOptions? = nil) -> Document  {
@@ -2201,6 +2515,12 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_sumi_ffi_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_sumi_ffi_checksum_func_highlight_code() != 7215) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sumi_ffi_checksum_func_highlight_languages() != 11334) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sumi_ffi_checksum_func_parse() != 28488) {
         return InitializationResult.apiChecksumMismatch

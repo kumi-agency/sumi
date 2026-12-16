@@ -145,4 +145,17 @@ class SumiComposeTest {
         compose.onNodeWithText("[icon]", useUnmergedTree = true).performClick()
         assertEquals(listOf("cat.png" to "cat", "icon.png" to "icon"), taps)
     }
+
+    @Test
+    fun codeBlocksAreHighlighted() {
+        val colors = SumiSyntaxColors.Light
+        val text = highlightedCode("val x = \"s\" // c", "kotlin", colors)
+        val styles = text.spanStyles.map { Triple(it.start, it.end, it.item.color) }
+        assertEquals(
+            listOf(Triple(0, 3, colors.keyword), Triple(8, 11, colors.string), Triple(12, 16, colors.comment)),
+            styles,
+        )
+        assertTrue(highlightedCode("val x", "kotlin", null).spanStyles.isEmpty())
+        assertTrue(highlightedCode("val x", "unknown", colors).spanStyles.isEmpty())
+    }
 }

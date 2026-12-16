@@ -185,6 +185,89 @@ pub fn set_task_checked(markdown: String, block_id: u64, checked: bool) -> Optio
     sumi_core::set_task_checked(&markdown, block_id, checked)
 }
 
+/// What a code token is. Code between tokens is plain text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CodeTokenKind {
+    /// A reserved word, such as `fn`, `if` or `return`.
+    Keyword,
+    /// A type name.
+    Type,
+    /// A built-in constant, such as `true` or `nil`.
+    Constant,
+    /// A string or character literal.
+    String,
+    /// A number literal.
+    Number,
+    /// A comment.
+    Comment,
+    /// The name of a called or declared function, or a macro.
+    Function,
+    /// An attribute, annotation, decorator or preprocessor directive.
+    Attribute,
+    /// A variable reference in shell code, such as `$HOME`.
+    Variable,
+    /// A key in a data format, such as a JSON object key.
+    Property,
+}
+
+/// One token of highlighted code, with UTF-16 offsets into the code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CodeToken {
+    pub kind: CodeTokenKind,
+    pub utf16_start: u32,
+    pub utf16_end: u32,
+}
+
+/// Splits code into semantic tokens for syntax highlighting. `language` is
+/// a code block's info string, such as `rust` or `ts`.
+///
+/// Returns no tokens for unknown languages, including languages left out of
+/// the build (see the `highlight` feature of this crate).
+#[uniffi::export]
+pub fn highlight_code(code: String, language: String) -> Vec<CodeToken> {
+    highlight::tokens(&code, &language)
+}
+
+/// The language names and aliases that [`highlight_code`] knows.
+#[uniffi::export]
+pub fn highlight_languages() -> Vec<String> {
+    highlight::languages()
+}
+
+mod highlight {
+    use super::{CodeToken, CodeTokenKind};
+    use sumi_highlight::TokenKind as K;
+
+    pub fn tokens(code: &str, language: &str) -> Vec<CodeToken> {
+        sumi_highlight::highlight(code, language)
+            .into_iter()
+            .map(|t| CodeToken {
+                kind: match t.kind {
+                    K::Keyword => CodeTokenKind::Keyword,
+                    K::Type => CodeTokenKind::Type,
+                    K::Constant => CodeTokenKind::Constant,
+                    K::String => CodeTokenKind::String,
+                    K::Number => CodeTokenKind::Number,
+                    K::Comment => CodeTokenKind::Comment,
+                    K::Function => CodeTokenKind::Function,
+                    K::Attribute => CodeTokenKind::Attribute,
+                    K::Variable => CodeTokenKind::Variable,
+                    K::Property => CodeTokenKind::Property,
+                },
+                utf16_start: t.utf16_start,
+                utf16_end: t.utf16_end,
+            })
+            .collect()
+    }
+
+    pub fn languages() -> Vec<String> {
+        sumi_highlight::language_names()
+            .into_iter()
+            .map(String::from)
+            .collect()
+    }
+}
+
 /// Incremental parser for streaming Markdown, such as LLM output.
 ///
 /// The parser locks internally, so it can be shared across threads; calls on
@@ -381,6 +464,27 @@ impl From<sumi_core::TocEntry> for TocEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn highlight_crosses_the_boundary() {
+        let tokens = highlight_code("let 名 = \"👋\";".into(), "rust".into());
+        assert_eq!(
+            tokens,
+            [
+                CodeToken {
+                    kind: CodeTokenKind::Keyword,
+                    utf16_start: 0,
+                    utf16_end: 3
+                },
+                CodeToken {
+                    kind: CodeTokenKind::String,
+                    utf16_start: 8,
+                    utf16_end: 12
+                },
+            ]
+        );
+        assert!(highlight_languages().iter().any(|l| l == "swift"));
+    }
 
     #[test]
     fn parse_crosses_the_boundary() {

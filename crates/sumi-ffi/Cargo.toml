@@ -18,11 +18,16 @@ path = "src/bin/uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
 [features]
+default = ["highlight"]
 bindgen = ["uniffi/cli"]
+# Syntax highlighting for every language. To keep only some languages, build
+# with `--no-default-features --features sumi-highlight/rust,sumi-highlight/swift`.
+highlight = ["sumi-highlight/all"]
 
 [lints]
 workspace = true
 
 [dependencies]
 sumi-core = { workspace = true }
+sumi-highlight = { workspace = true }
 uniffi = { workspace = true }

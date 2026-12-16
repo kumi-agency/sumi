@@ -410,8 +410,9 @@ private fun CodeBlock(code: String, language: String?, theme: SumiTheme, actions
                 )
             }
         }
+        val text = remember(code, language, theme.syntaxColors) { highlightedCode(code, language, theme.syntaxColors) }
         BasicText(
-            text = code,
+            text = text,
             style = theme.codeTextStyle.copy(color = theme.textColor),
             softWrap = false,
             modifier = Modifier

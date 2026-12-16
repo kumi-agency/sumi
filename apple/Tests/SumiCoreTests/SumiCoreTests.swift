@@ -310,6 +310,26 @@ final class SumiCoreTests: XCTestCase {
         XCTAssertEqual(attachment?.bounds.width ?? 0, 2 * height, accuracy: 1)
     }
 
+    func testCodeBlocksAreHighlighted() throws {
+        let blocks = parse(markdown: "```swift\nlet x = \"s\" // c\n```", options: nil).blocks
+        let text = try XCTUnwrap(SumiRenderer().items(for: blocks).first).text
+        let colors = try XCTUnwrap(theme.syntaxColors)
+        func color(of needle: String) -> PlatformColor? {
+            text.attribute(.foregroundColor, at: range(of: needle, in: text).location, effectiveRange: nil)
+                as? PlatformColor
+        }
+        XCTAssertEqual(color(of: "let"), colors.keyword)
+        XCTAssertEqual(color(of: "\"s\""), colors.string)
+        XCTAssertEqual(color(of: "// c"), colors.comment)
+        XCTAssertEqual(color(of: "x"), theme.textColor)
+
+        var plain = theme
+        plain.syntaxColors = nil
+        let plainText = try XCTUnwrap(SumiRenderer(theme: plain).items(for: blocks).first).text
+        XCTAssertEqual(plainText.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? PlatformColor,
+                       theme.textColor)
+    }
+
     private static func makeImage() -> PlatformImage {
         let size = CGSize(width: 20, height: 10)
         #if canImport(UIKit)

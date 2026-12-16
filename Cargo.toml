@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sumi-core", "crates/sumi-ffi"]
+members = ["crates/sumi-core", "crates/sumi-ffi", "crates/sumi-highlight"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ authors = ["Kumi <noreply@kumi.agency>"]
 
 [workspace.dependencies]
 sumi-core = { path = "crates/sumi-core", version = "0.1.0" }
+sumi-highlight = { path = "crates/sumi-highlight", version = "0.1.0", default-features = false }
 pulldown-cmark = { version = "0.13", default-features = false }
 unicase = "2.7"
 uniffi = "0.29"

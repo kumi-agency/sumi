@@ -1,8 +1,10 @@
 package agency.kumi.sumi.compose
 
 import agency.kumi.sumi.ffi.StyledText
+import agency.kumi.sumi.ffi.highlightCode
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -80,3 +82,21 @@ internal fun AnnotatedString.withInlineImages(images: List<InlineImage>): Annota
 }
 
 internal fun inlineImageId(n: Int): String = "sumi-image-$n"
+
+/**
+ * [code] with its tokens colored by [colors]. Plain text when [language] is
+ * unknown or [colors] is `null`.
+ */
+internal fun highlightedCode(code: String, language: String?, colors: SumiSyntaxColors?): AnnotatedString {
+    if (colors == null || language.isNullOrBlank()) return AnnotatedString(code)
+    return buildAnnotatedString {
+        append(code)
+        for (token in highlightCode(code, language)) {
+            val color = colors.color(token.kind)
+            val start = token.utf16Start.toInt()
+            val end = token.utf16End.toInt()
+            if (color.isUnspecified || end > code.length) continue
+            addStyle(SpanStyle(color = color), start, end)
+        }
+    }
+}

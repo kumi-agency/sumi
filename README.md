@@ -17,6 +17,7 @@ are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 | Crate | Description |
 | :--- | :--- |
 | [`sumi-core`](crates/sumi-core) | Parser, flat IR, UTF-16 offsets, table of contents and the streaming parser. Pure Rust, no I/O. |
+| [`sumi-highlight`](crates/sumi-highlight) | Small syntax highlighter for code blocks: semantic tokens with UTF-16 offsets, one Cargo feature per language. No dependencies. |
 | [`sumi-ffi`](crates/sumi-ffi) | [UniFFI](https://mozilla.github.io/uniffi-rs/) bindings for Swift and Kotlin. |
 
 ## The IR
@@ -145,6 +146,17 @@ on `URLSession`, Kingfisher or SDWebImage) to show them: a paragraph that
 holds only an image becomes a full-width row, and other images are drawn in
 the line, one line high. `onImageTap` reports taps on image rows. Without a
 loader, images show as their alternative text.
+
+Code blocks are highlighted when their language is one of C and C++
+(including Objective-C), C#, Go, Java, JavaScript and TypeScript, JSON,
+Kotlin, Python, Ruby, Rust, shell, SQL, Swift, TOML or YAML. The
+`sumi-highlight` crate turns code into semantic tokens (keyword, string,
+comment and so on) and the theme's `syntaxColors` colors them; set it to
+`nil` (`null` on Android) for plain code. All languages together add about
+40 KiB to the native library. To leave some out, build with
+`SUMI_CARGO_ARGS="--no-default-features --features sumi-highlight/swift,sumi-highlight/kotlin"`
+set for `scripts/build-xcframework.sh` or `scripts/build-android.sh`;
+`scripts/size-report.sh` prints the size for each Android ABI.
 
 ## Android
 

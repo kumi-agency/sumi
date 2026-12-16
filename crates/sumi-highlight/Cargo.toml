@@ -1,0 +1,39 @@
+[package]
+name = "sumi-highlight"
+description = "Small, dependency-free syntax highlighter for Sumi code blocks: semantic token spans with UTF-16 offsets."
+readme = "../../README.md"
+keywords = ["syntax-highlighting", "markdown", "lexer"]
+categories = ["text-processing"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+# One feature per language, so that apps can leave out the languages they do
+# not need. `all` (the default) enables every language.
+[features]
+default = ["all"]
+all = [
+  "c", "csharp", "go", "java", "javascript", "json", "kotlin", "python",
+  "ruby", "rust", "shell", "sql", "swift", "toml", "yaml",
+]
+c = []
+csharp = []
+go = []
+java = []
+javascript = []
+json = []
+kotlin = []
+python = []
+ruby = []
+rust = []
+shell = []
+sql = []
+swift = []
+toml = []
+yaml = []

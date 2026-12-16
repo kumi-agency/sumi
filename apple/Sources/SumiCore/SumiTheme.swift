@@ -30,6 +30,9 @@ public struct SumiTheme: Equatable {
     public var tableBorderColor: PlatformColor
     /// Background of a table's header row.
     public var tableHeaderBackgroundColor: PlatformColor
+    /// Colors of syntax highlighting in code blocks, or `nil` for plain
+    /// code.
+    public var syntaxColors: SumiSyntaxColors?
 
     /// Space between blocks, in points.
     public var blockSpacing: CGFloat
@@ -63,6 +66,7 @@ public struct SumiTheme: Equatable {
         ruleColor: PlatformColor,
         tableBorderColor: PlatformColor? = nil,
         tableHeaderBackgroundColor: PlatformColor? = nil,
+        syntaxColors: SumiSyntaxColors? = .default,
         blockSpacing: CGFloat = 8,
         headingSpacing: CGFloat = 8,
         indentWidth: CGFloat = 22,
@@ -84,6 +88,7 @@ public struct SumiTheme: Equatable {
         self.ruleColor = ruleColor
         self.tableBorderColor = tableBorderColor ?? ruleColor
         self.tableHeaderBackgroundColor = tableHeaderBackgroundColor ?? codeBackgroundColor
+        self.syntaxColors = syntaxColors
         self.blockSpacing = blockSpacing
         self.headingSpacing = headingSpacing
         self.indentWidth = indentWidth
@@ -129,5 +134,77 @@ public struct SumiTheme: Equatable {
         let index = min(max(level, 1), headingScale.count) - 1
         let scale = headingScale.indices.contains(index) ? headingScale[index] : 1
         return bodyFont.sumiResized(bodyFont.pointSize * scale).sumiAdding(bold: true, italic: false)
+    }
+}
+
+/// Colors of the token kinds of highlighted code. Kinds without a color are
+/// drawn in the code block's text color.
+public struct SumiSyntaxColors: Equatable {
+    public var keyword: PlatformColor?
+    public var type: PlatformColor?
+    public var constant: PlatformColor?
+    public var string: PlatformColor?
+    public var number: PlatformColor?
+    public var comment: PlatformColor?
+    public var function: PlatformColor?
+    public var attribute: PlatformColor?
+    public var variable: PlatformColor?
+    public var property: PlatformColor?
+
+    public init(
+        keyword: PlatformColor? = nil,
+        type: PlatformColor? = nil,
+        constant: PlatformColor? = nil,
+        string: PlatformColor? = nil,
+        number: PlatformColor? = nil,
+        comment: PlatformColor? = nil,
+        function: PlatformColor? = nil,
+        attribute: PlatformColor? = nil,
+        variable: PlatformColor? = nil,
+        property: PlatformColor? = nil
+    ) {
+        self.keyword = keyword
+        self.type = type
+        self.constant = constant
+        self.string = string
+        self.number = number
+        self.comment = comment
+        self.function = function
+        self.attribute = attribute
+        self.variable = variable
+        self.property = property
+    }
+
+    /// System colors, which adapt to light and dark mode.
+    public static var `default`: SumiSyntaxColors {
+        #if canImport(UIKit)
+        SumiSyntaxColors(
+            keyword: .systemPink, type: .systemPurple, constant: .systemIndigo, string: .systemRed,
+            number: .systemBlue, comment: .secondaryLabel, function: .systemTeal, attribute: .systemOrange,
+            variable: .systemGreen, property: .systemTeal
+        )
+        #else
+        SumiSyntaxColors(
+            keyword: .systemPink, type: .systemPurple, constant: .systemIndigo, string: .systemRed,
+            number: .systemBlue, comment: .secondaryLabelColor, function: .systemTeal, attribute: .systemOrange,
+            variable: .systemGreen, property: .systemTeal
+        )
+        #endif
+    }
+
+    /// The color of a token kind.
+    public func color(for kind: CodeTokenKind) -> PlatformColor? {
+        switch kind {
+        case .keyword: return keyword
+        case .type: return type
+        case .constant: return constant
+        case .string: return string
+        case .number: return number
+        case .comment: return comment
+        case .function: return function
+        case .attribute: return attribute
+        case .variable: return variable
+        case .property: return property
+        }
     }
 }
