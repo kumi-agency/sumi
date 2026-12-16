@@ -5,8 +5,9 @@ import XCTest
 final class SumiCoreTests: XCTestCase {
     private let theme = SumiTheme.default
 
-    private func range(of needle: String, in text: NSAttributedString) -> NSRange {
-        let range = (text.string as NSString).range(of: needle)
+    private func range(of needle: String, in text: NSAttributedString,
+                       options: NSString.CompareOptions = []) -> NSRange {
+        let range = (text.string as NSString).range(of: needle, options: options)
         XCTAssertNotEqual(range.location, NSNotFound, "\(needle) not found")
         return range
     }
@@ -41,7 +42,8 @@ final class SumiCoreTests: XCTestCase {
         XCTAssertTrue(font(at: italic.location, in: text).sumiIsItalic)
         XCTAssertFalse(font(at: italic.location, in: text).sumiIsBold)
 
-        let old = range(of: "old", in: text)
+        // Search from the end: "bold" also contains "old".
+        let old = range(of: "old", in: text, options: .backwards)
         XCTAssertNotNil(text.attribute(.strikethroughStyle, at: old.location, effectiveRange: nil))
 
         // Text before the first span keeps the base font.

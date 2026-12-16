@@ -18,7 +18,7 @@ jna_sha256="34ed1e1f27fa896bca50dbc4e99cf3732967cec387a7a0d5e3486c09673fe8c6"
 
 fetch() { # url dest sha256
   if [ ! -f "$2" ]; then
-    curl -fsSL -o "$2.part" "$1"
+    curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors -o "$2.part" "$1"
     echo "$3  $2.part" | sha256sum -c - >/dev/null
     mv "$2.part" "$2"
   fi

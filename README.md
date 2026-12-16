@@ -9,8 +9,9 @@ Sumi is built for AI chat interfaces: text that arrives in small chunks is
 parsed incrementally, settled blocks are frozen, and only the trailing blocks
 are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 
-> **Status:** early development (v0.1). The Rust core and the UniFFI bindings
-> are in place; the native renderers are not written yet.
+> **Status:** early development (v0.1). The Rust core, the UniFFI bindings
+> and the Apple renderers are in place; the Compose renderer is not written
+> yet.
 
 ## Crates
 
@@ -76,9 +77,56 @@ frozen blocks and the final result are unaffected.
 ```sh
 scripts/generate-bindings.sh        # Kotlin and Swift sources in build/bindings
 scripts/test-kotlin-bindings.sh     # compile and run a JVM smoke test
-scripts/build-xcframework.sh        # macOS only: SumiCore.xcframework
+scripts/build-xcframework.sh        # macOS only: SumiFFIC.xcframework
 scripts/build-android.sh            # Android NDK: jniLibs + Kotlin sources
 ```
+
+## Apple platforms
+
+The root `Package.swift` provides four libraries for iOS 16 and macOS 13 or
+later:
+
+| Product | Description |
+| :--- | :--- |
+| `SumiCore` | Bindings, theme, attributed strings, `SumiBlockStore` and `SumiStream`. |
+| `SumiUIKit` | `SumiDocumentView`, a `UICollectionView` of TextKit 2 cells. |
+| `SumiAppKit` | `SumiDocumentView`, a view-based `NSTableView` of TextKit 2 rows. |
+| `SumiSwiftUI` | `SumiView`, wrapping the UIKit or AppKit view. |
+
+```swift
+import SumiSwiftUI
+
+struct ChatMessage: View {
+    @StateObject private var stream = SumiStream(
+        options: ParseOptions(softBreak: .space, optimisticInline: true))
+
+    var body: some View {
+        SumiView(blocks: stream.blocks, onLinkTap: { url in
+            NSWorkspace.shared.open(url) // UIApplication.shared.open(url) on iOS
+        })
+        .task {
+            for await chunk in replyChunks() { stream.push(chunk) }
+            stream.finish()
+        }
+    }
+}
+```
+
+`SumiStream` parses on a background queue and publishes blocks on the main
+queue. For a finished document, use `SumiView(markdown:)` or
+`SumiDocumentView.setMarkdown(_:)`. Rows are keyed by block id, so only the
+blocks that changed are reconfigured.
+
+Until a release is published, build the Rust library first and point the
+package at it:
+
+```sh
+scripts/build-xcframework.sh
+SUMI_LOCAL_FFI=1 swift build
+```
+
+In v0.1, tables are shown as aligned monospaced text and images as their
+alternative text.
 
 ## Development
 
