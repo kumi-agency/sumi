@@ -16,3 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "sumi-android"
 include(":sumi-compose")
+
+// The demo app lives with the other demos.
+include(":demo")
+project(":demo").projectDir = file("../demo/android")

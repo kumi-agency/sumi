@@ -10,8 +10,7 @@ parsed incrementally, settled blocks are frozen, and only the trailing blocks
 are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 
 > **Status:** early development (v0.1). The Rust core, the UniFFI bindings,
-> the Apple renderers and the Compose renderer are in place; the demo apps
-> are not written yet.
+> the Apple and Compose renderers and the demo apps are in place.
 
 ## Crates
 
@@ -162,6 +161,28 @@ cd android && ./gradlew assembleRelease testDebugUnitTest
 ```
 
 Unit tests run on the host JVM against the Rust library built for the host.
+
+## Demo apps
+
+The demo apps for iOS, macOS and Android have two pages:
+
+- **Streaming** sends a chat-style reply into the view at a set rate (100
+  tokens per second by default, adjustable) and shows the frame rate.
+  Scroll while it streams: finished blocks stay where they are.
+- **Long document** parses a document of about 14,000 lines off the main
+  thread and shows it in a virtualized view.
+
+Both use the text in [`demo/content`](demo/content).
+
+```sh
+# iOS and macOS (needs XcodeGen)
+scripts/build-xcframework.sh
+cd demo/apple && xcodegen && open SumiDemo.xcodeproj
+
+# Android
+scripts/build-android.sh
+cd android && ./gradlew :demo:installDebug
+```
 
 ## Development
 

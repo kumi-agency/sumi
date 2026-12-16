@@ -1,0 +1,58 @@
+# Generates SumiDemo.xcodeproj with XcodeGen (https://github.com/yonaskolb/XcodeGen):
+#   scripts/build-xcframework.sh   # from the repository root, once
+#   cd demo/apple && xcodegen && open SumiDemo.xcodeproj
+name: SumiDemo
+options:
+  bundleIdPrefix: agency.kumi.sumi
+  deploymentTarget:
+    iOS: "16.0"
+    macOS: "13.0"
+packages:
+  Sumi:
+    path: ../..
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    INFOPLIST_KEY_CFBundleDisplayName: Sumi Demo
+targets:
+  SumiDemo-iOS:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - path: ../content
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: Sumi
+        product: SumiCore
+      - package: Sumi
+        product: SumiSwiftUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: agency.kumi.sumi.demo
+        PRODUCT_NAME: SumiDemo
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+  SumiDemo-macOS:
+    type: application
+    platform: macOS
+    sources:
+      - Sources
+      - path: ../content
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: Sumi
+        product: SumiCore
+      - package: Sumi
+        product: SumiSwiftUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: agency.kumi.sumi.demo
+        PRODUCT_NAME: SumiDemo
