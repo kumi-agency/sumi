@@ -1,0 +1,100 @@
+package agency.kumi.sumi.compose
+
+import agency.kumi.sumi.ffi.StreamParser
+import agency.kumi.sumi.ffi.parse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SumiItemsTest {
+    @Test
+    fun containersBecomeMarkersIndentAndQuoteBars() {
+        val markdown = """
+            # Title
+
+            - one
+            - two
+              1. nested
+              2. second
+
+            > quote
+            > - in quote
+
+            - [x] done
+            -
+
+            ```kotlin
+            val x = 1
+            ```
+
+            ---
+        """.trimIndent()
+        val items = sumiItems(parse(markdown).blocks)
+        val summary = items.map { Triple(it.text.raw, it.marker, it.indent) }
+        assertEquals(
+            listOf(
+                Triple("Title", null, 0),
+                Triple("one", "•", 1),
+                Triple("two", "•", 1),
+                Triple("nested", "1.", 2),
+                Triple("second", "2.", 2),
+                Triple("quote", null, 1),
+                Triple("in quote", "•", 2),
+                Triple("done", "☑", 1),
+                Triple("", "•", 1),
+                Triple("val x = 1", null, 0),
+                Triple("", null, 0),
+            ),
+            summary,
+        )
+        assertEquals(SumiItemKind.Heading(1), items[0].kind)
+        assertEquals(SumiSpacing.None, items[0].spacing)
+        assertEquals(SumiSpacing.Block, items[1].spacing)
+        assertEquals(SumiSpacing.Tight, items[2].spacing)
+        assertEquals(listOf(0), items[5].quoteBars)
+        assertEquals(listOf(0), items[6].quoteBars)
+        assertEquals(SumiItemKind.Code("kotlin"), items[9].kind)
+        assertEquals(SumiItemKind.Rule, items[10].kind)
+        assertTrue(items.map { it.id }.toSet().size == items.size)
+    }
+
+    @Test
+    fun orderedListsStartAtTheirStartNumber() {
+        val items = sumiItems(parse("7. seven\n8. eight\n").blocks)
+        assertEquals(listOf("7.", "8."), items.map { it.marker })
+    }
+
+    @Test
+    fun nestedBulletsAlternate() {
+        val items = sumiItems(parse("- a\n  - b\n    - c\n      - d\n").blocks)
+        assertEquals(listOf("•", "◦", "▪", "•"), items.map { it.marker })
+    }
+
+    @Test
+    fun streamingKeepsIdsOfUnchangedItems() {
+        val markdown = "# Head\n\nFirst paragraph.\n\n- item one\n- item two\n\nLast **bold** words.\n"
+        val parser = StreamParser()
+        val store = SumiBlockStore()
+        var previous = emptyList<SumiItem>()
+        for (ch in markdown) {
+            store.apply(parser.pushDelta(ch.toString()))
+            val items = sumiItems(store.blocks)
+            // Items of frozen blocks never change.
+            val frozenIds = store.blocks.take(store.frozenCount).map { it.id }.toSet()
+            for (item in previous.filter { it.id in frozenIds }) {
+                assertEquals(item, items.first { it.id == item.id })
+            }
+            previous = items
+        }
+        store.apply(parser.finish())
+        assertEquals(sumiItems(parse(markdown).blocks), sumiItems(store.blocks))
+        parser.close()
+    }
+
+    @Test
+    fun emptyDocumentHasNoItems() {
+        assertTrue(sumiItems(parse("").blocks).isEmpty())
+        assertNull(sumiItems(parse("text").blocks).single().marker)
+    }
+}

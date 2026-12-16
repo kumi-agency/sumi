@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- The generated bindings use java.lang.ref.Cleaner only when it exists
+         at run time, and fall back to a thread of their own otherwise. -->
+    <issue id="NewApi">
+        <ignore path="src/main/kotlin/agency/kumi/sumi/ffi/sumi_ffi.kt" />
+    </issue>
+</lint>

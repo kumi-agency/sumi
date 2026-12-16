@@ -1,0 +1,214 @@
+package agency.kumi.sumi.compose
+
+import agency.kumi.sumi.ffi.Block
+import agency.kumi.sumi.ffi.BlockKind
+import agency.kumi.sumi.ffi.StyledText
+import androidx.compose.runtime.Immutable
+
+/** What a [SumiItem] shows. */
+@Immutable
+sealed interface SumiItemKind {
+    /** A paragraph or an empty list item. */
+    data object Paragraph : SumiItemKind
+
+    /** A heading of level 1 to 6. */
+    data class Heading(val level: Int) : SumiItemKind
+
+    /** A code block, shown in monospace with horizontal scrolling. */
+    data class Code(val language: String?) : SumiItemKind
+
+    /** A raw HTML block, shown as its source. */
+    data object Html : SumiItemKind
+
+    /** A table, shown as aligned monospaced rows in v0.1. */
+    data class Table(val header: List<StyledText>, val rows: List<List<StyledText>>) : SumiItemKind
+
+    /** A thematic break. */
+    data object Rule : SumiItemKind
+}
+
+/** The space above an item. */
+enum class SumiSpacing {
+    /** The first item of a document. */
+    None,
+
+    /** Between items of a tight list. */
+    Tight,
+
+    /** Between ordinary blocks. */
+    Block,
+
+    /** Above a heading. */
+    Heading,
+}
+
+/**
+ * One row of a rendered document.
+ *
+ * Container blocks (lists, list items and block quotes) do not get a row of
+ * their own; they show up as indentation, markers and quote bars on the rows
+ * of their children.
+ */
+@Immutable
+data class SumiItem(
+    /** The id of the block this row shows; stable across streaming updates. */
+    val id: ULong,
+    val kind: SumiItemKind,
+    /** The row's text: the block's text, or empty for rules and empty list items. */
+    val text: StyledText,
+    /** List bullet, number or task box, shown before the first line. */
+    val marker: String?,
+    /** Indentation level: one per enclosing list item or block quote. */
+    val indent: Int,
+    /** Indentation levels at which a quote bar is drawn. */
+    val quoteBars: List<Int>,
+    val spacing: SumiSpacing,
+)
+
+private val emptyText = StyledText("", emptyList())
+
+/** The rows for [blocks], in document order. */
+fun sumiItems(blocks: List<Block>): List<SumiItem> {
+    val containers = HashMap<ULong, Block>()
+    val ordinals = HashMap<ULong, ULong>()
+    val itemCounts = HashMap<ULong, Int>()
+    // Marker of a list item waiting for the item's first child, and whether
+    // the item is the first of its list.
+    val pendingMarkers = HashMap<ULong, Pair<String, Boolean>>()
+    val items = ArrayList<SumiItem>(blocks.size)
+
+    for ((index, block) in blocks.withIndex()) {
+        when (val kind = block.kind) {
+            is BlockKind.ListBlock, BlockKind.BlockQuote -> {
+                containers[block.id] = block
+                continue
+            }
+            is BlockKind.ListItem -> {
+                containers[block.id] = block
+                val marker = listMarker(block, kind.task, containers, ordinals)
+                val listId = block.parentId ?: 0u
+                val count = itemCounts[listId] ?: 0
+                itemCounts[listId] = count + 1
+                val first = count == 0
+                val hasChildren = index + 1 < blocks.size && blocks[index + 1].parentId == block.id
+                if (hasChildren) {
+                    pendingMarkers[block.id] = marker to first
+                } else {
+                    // An empty item still shows its marker.
+                    val context = context(block.parentId, containers)
+                    items.add(
+                        SumiItem(
+                            id = block.id,
+                            kind = SumiItemKind.Paragraph,
+                            text = emptyText,
+                            marker = marker,
+                            indent = context.indent + 1,
+                            quoteBars = context.quoteBars,
+                            spacing = spacing(block, items.size, context.tight && !first),
+                        ),
+                    )
+                }
+                continue
+            }
+            else -> Unit
+        }
+
+        val context = context(block.parentId, containers)
+        var marker: String? = null
+        var firstInList = false
+        context.nearestItem?.let { item ->
+            pendingMarkers.remove(item)?.let { (pending, first) ->
+                marker = pending
+                firstInList = first
+            }
+        }
+        items.add(
+            SumiItem(
+                id = block.id,
+                kind = itemKind(block),
+                text = if (block.kind == BlockKind.ThematicBreak) emptyText else block.text,
+                marker = marker,
+                indent = context.indent,
+                quoteBars = context.quoteBars,
+                spacing = spacing(block, items.size, context.tight && !firstInList),
+            ),
+        )
+    }
+    return items
+}
+
+private class Context(
+    val indent: Int,
+    val quoteBars: List<Int>,
+    val nearestItem: ULong?,
+    /** Inside a tight list: no extra space between paragraphs of items. */
+    val tight: Boolean,
+)
+
+private fun context(parentId: ULong?, containers: Map<ULong, Block>): Context {
+    val chain = ArrayList<Block>()
+    var next = parentId
+    while (next != null) {
+        val parent = containers[next] ?: break
+        chain.add(parent)
+        next = parent.parentId
+    }
+    var indent = 0
+    val quoteBars = ArrayList<Int>()
+    var tight = false
+    for (container in chain.asReversed()) {
+        when (val kind = container.kind) {
+            BlockKind.BlockQuote -> {
+                quoteBars.add(indent)
+                indent += 1
+            }
+            is BlockKind.ListItem -> indent += 1
+            is BlockKind.ListBlock -> tight = kind.tight
+            else -> Unit
+        }
+    }
+    val nearestItem = chain.firstOrNull { it.kind is BlockKind.ListItem }?.id
+    return Context(indent, quoteBars, nearestItem, tight)
+}
+
+private val bullets = listOf("•", "◦", "▪")
+
+private fun listMarker(
+    item: Block,
+    task: Boolean?,
+    containers: Map<ULong, Block>,
+    ordinals: MutableMap<ULong, ULong>,
+): String {
+    if (task != null) return if (task) "☑" else "☐"
+    val listId = item.parentId ?: return bullets[0]
+    val list = containers[listId]
+    val kind = list?.kind as? BlockKind.ListBlock ?: return bullets[0]
+    val n = ordinals[listId] ?: 0u
+    ordinals[listId] = n + 1u
+    if (kind.ordered) return "${kind.start + n}."
+    // Alternate bullets by how many lists enclose this one.
+    var level = 0
+    var next = list.parentId
+    while (next != null) {
+        val parent = containers[next] ?: break
+        if (parent.kind is BlockKind.ListBlock) level += 1
+        next = parent.parentId
+    }
+    return bullets[level % bullets.size]
+}
+
+private fun spacing(block: Block, position: Int, tight: Boolean): SumiSpacing = when {
+    position == 0 -> SumiSpacing.None
+    block.kind is BlockKind.Heading -> SumiSpacing.Heading
+    tight -> SumiSpacing.Tight
+    else -> SumiSpacing.Block
+}
+
+private fun itemKind(block: Block): SumiItemKind = when (val kind = block.kind) {
+    is BlockKind.Heading -> SumiItemKind.Heading(kind.level.toInt())
+    is BlockKind.CodeBlock -> SumiItemKind.Code(kind.language)
+    BlockKind.HtmlBlock -> SumiItemKind.Html
+    is BlockKind.Table -> SumiItemKind.Table(kind.header, kind.rows.map { it.cells })
+    BlockKind.ThematicBreak -> SumiItemKind.Rule
+    else -> SumiItemKind.Paragraph
+}

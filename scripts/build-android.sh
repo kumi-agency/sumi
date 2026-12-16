@@ -7,8 +7,10 @@
 #                     x86_64-linux-android i686-linux-android
 #
 # Output (in build/android):
-#   jniLibs/<abi>/libsumi_ffi.so
+#   jniLibs/<abi>/libsumi_ffi.so, picked up by android/sumi-compose
 #   kotlin/agency/kumi/sumi/ffi/sumi_ffi.kt
+# The Kotlin bindings are also copied into android/sumi-compose, where they
+# are checked in.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,7 +19,9 @@ out="$root/build/android"
 min_api=26
 
 rm -rf "$out"
-cargo ndk \
+# Strip the symbol table as well as debug info; the exported FFI functions
+# stay in the dynamic symbol table, which is all JNA needs.
+CARGO_PROFILE_RELEASE_STRIP=symbols cargo ndk \
   -t arm64-v8a -t armeabi-v7a -t x86_64 -t x86 \
   --platform "$min_api" \
   -o "$out/jniLibs" \
@@ -26,4 +30,6 @@ cargo ndk \
 "$root/scripts/generate-bindings.sh" "$out/generated"
 mkdir -p "$out/kotlin"
 cp -R "$out/generated/agency" "$out/kotlin/"
+cp "$out/kotlin/agency/kumi/sumi/ffi/sumi_ffi.kt" \
+  "$root/android/sumi-compose/src/main/kotlin/agency/kumi/sumi/ffi/sumi_ffi.kt"
 echo "Built $out"

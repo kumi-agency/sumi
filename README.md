@@ -9,9 +9,9 @@ Sumi is built for AI chat interfaces: text that arrives in small chunks is
 parsed incrementally, settled blocks are frozen, and only the trailing blocks
 are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 
-> **Status:** early development (v0.1). The Rust core, the UniFFI bindings
-> and the Apple renderers are in place; the Compose renderer is not written
-> yet.
+> **Status:** early development (v0.1). The Rust core, the UniFFI bindings,
+> the Apple renderers and the Compose renderer are in place; the demo apps
+> are not written yet.
 
 ## Crates
 
@@ -127,6 +127,41 @@ SUMI_LOCAL_FFI=1 swift build
 
 In v0.1, tables are shown as aligned monospaced text and images as their
 alternative text.
+
+## Android
+
+`android/sumi-compose` is a Jetpack Compose library for Android 8.0 (API 26)
+or later:
+
+```kotlin
+@Composable
+fun ChatMessage(reply: Flow<String>) {
+    val stream = rememberSumiStreamState()
+    LaunchedEffect(reply) {
+        reply.collect { stream.push(it) }
+        stream.finish()
+    }
+    SumiColumn(stream.blocks, onLinkTap = { url -> /* open url */ })
+}
+```
+
+- `SumiDocument` lays blocks out in a `LazyColumn` keyed by block id, for
+  long documents.
+- `SumiColumn` lays them out in a plain `Column`, for short messages; one
+  selection can span the whole message.
+- `SumiStreamState` parses on a background thread and publishes blocks as
+  Compose state.
+- `SumiTheme.Light`, `SumiTheme.Dark` and `defaultSumiTheme()` set text
+  styles, colors and spacing.
+
+Build the native libraries, then the library:
+
+```sh
+scripts/build-android.sh            # needs the Android NDK and cargo-ndk
+cd android && ./gradlew assembleRelease testDebugUnitTest
+```
+
+Unit tests run on the host JVM against the Rust library built for the host.
 
 ## Development
 
