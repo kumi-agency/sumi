@@ -1,0 +1,105 @@
+# Sumi
+
+Sumi is a native Markdown rendering library for Apple platforms (UIKit and
+AppKit) and Android (Jetpack Compose). A Rust core parses CommonMark and
+GitHub Flavored Markdown into a flat, render-oriented representation, and each
+platform renders it with its own text engine. There is no WebView.
+
+Sumi is built for AI chat interfaces: text that arrives in small chunks is
+parsed incrementally, settled blocks are frozen, and only the trailing blocks
+are recomputed, so lists do not jump and finished paragraphs are not redrawn.
+
+> **Status:** early development (v0.1). The Rust core and the UniFFI bindings
+> are in place; the native renderers are not written yet.
+
+## Crates
+
+| Crate | Description |
+| :--- | :--- |
+| [`sumi-core`](crates/sumi-core) | Parser, flat IR, UTF-16 offsets, table of contents and the streaming parser. Pure Rust, no I/O. |
+| [`sumi-ffi`](crates/sumi-ffi) | [UniFFI](https://mozilla.github.io/uniffi-rs/) bindings for Swift and Kotlin. |
+
+## The IR
+
+A `Document` is a flat list of `Block`s. Block quotes, lists and list items
+are container blocks; their children follow them and point back through
+`parent_id`. Every block has:
+
+- `id`: stable across re-parses, derived from the block's start offset and
+  depth, so it can key cell reuse in `UICollectionView`, `NSCollectionView`
+  or `LazyColumn`;
+- `depth` and `parent_id` for indentation and decorations;
+- `kind`: paragraph, heading, list, list item (with task state), block quote,
+  code block (with language), HTML block, thematic break or table;
+- `text`: a `StyledText`, the plain text plus styled spans (emphasis, strong,
+  strikethrough, code, link, image, inline HTML) whose offsets are in UTF-16
+  code units, matching `NSRange` and `AnnotatedString` indices directly.
+
+Visual styles are not part of the IR; fonts, colors and spacing belong to the
+platform theme.
+
+## Usage (Rust)
+
+```rust
+let doc = sumi_core::parse("# Hello\n\nSome **bold** text.");
+assert_eq!(doc.toc[0].text, "Hello");
+```
+
+Streaming:
+
+```rust
+use sumi_core::StreamParser;
+
+let mut parser = StreamParser::default();
+let mut blocks = Vec::new();
+for chunk in ["# Hel", "lo\n\nSome **bo", "ld** text."] {
+    parser.push_delta(chunk).unwrap().apply(&mut blocks);
+}
+parser.finish().unwrap().apply(&mut blocks);
+assert_eq!(blocks, sumi_core::parse("# Hello\n\nSome **bold** text.").blocks);
+```
+
+Each `StreamPatch` says how many leading blocks are unchanged, which blocks
+replace the rest, how many blocks are frozen (they will never change again),
+and which frozen blocks were revised because a link reference definition
+appeared later in the stream. Streaming any text in any chunking produces
+exactly the blocks of a one-pass `parse()`.
+
+## Bindings
+
+```sh
+scripts/generate-bindings.sh        # Kotlin and Swift sources in build/bindings
+scripts/test-kotlin-bindings.sh     # compile and run a JVM smoke test
+scripts/build-xcframework.sh        # macOS only: SumiCore.xcframework
+scripts/build-android.sh            # Android NDK: jniLibs + Kotlin sources
+```
+
+## Development
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run --release -p sumi-core --example bench
+```
+
+The streaming equivalence tests can be run against any folder of Markdown
+files:
+
+```sh
+SUMI_CORPUS_DIR=/path/to/markdown cargo test --release -p sumi-core --test corpus -- --ignored
+```
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in the work by you, as defined in the Apache-2.0
+license, shall be dual licensed as above, without any additional terms or
+conditions.

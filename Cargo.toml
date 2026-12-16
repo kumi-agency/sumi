@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = ["crates/sumi-core", "crates/sumi-ffi"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kumi-agency/sumi"
+homepage = "https://github.com/kumi-agency/sumi"
+authors = ["Kumi <noreply@kumi.agency>"]
+
+[workspace.dependencies]
+sumi-core = { path = "crates/sumi-core", version = "0.1.0" }
+pulldown-cmark = { version = "0.13", default-features = false }
+unicase = "2.7"
+uniffi = "0.29"
+insta = "1"
+proptest = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = "debuginfo"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "warn"
