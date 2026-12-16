@@ -638,9 +638,10 @@ final class SumiTableGridView: NSView {
         }
     }
 }
+
 final class SumiImageRow: SumiRow {
     static let identifier = NSUserInterfaceItemIdentifier("SumiImageRow")
-    private let imageView = NSImageView()
+    private let picture = NSImageView()
     private let alt = NSTextField(wrappingLabelWithString: "")
     private var image: PlatformImage?
 
@@ -663,12 +664,12 @@ final class SumiImageRow: SumiRow {
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
-        imageView.imageScaling = .scaleProportionallyUpOrDown
-        imageView.wantsLayer = true
-        imageView.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(clicked)))
+        picture.imageScaling = .scaleProportionallyUpOrDown
+        picture.wantsLayer = true
+        picture.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(clicked)))
         alt.alignment = .center
-        addSubview(imageView)
-        imageView.addSubview(alt)
+        addSubview(picture)
+        picture.addSubview(alt)
     }
 
     required init?(coder: NSCoder) {
@@ -679,10 +680,10 @@ final class SumiImageRow: SumiRow {
         super.configure(item, theme: theme, inset: inset)
         guard case .image(let info) = item.kind else { return }
         image = document?.loadedImage(info.url)
-        imageView.image = image
-        imageView.layer?.backgroundColor = image == nil ? theme.codeBackgroundColor.cgColor : nil
-        imageView.layer?.cornerRadius = theme.codeCornerRadius
-        imageView.setAccessibilityLabel(info.alt)
+        picture.image = image
+        picture.layer?.backgroundColor = image == nil ? theme.codeBackgroundColor.cgColor : nil
+        picture.layer?.cornerRadius = theme.codeCornerRadius
+        picture.setAccessibilityLabel(info.alt)
         alt.isHidden = image != nil
         alt.attributedStringValue = item.text
     }
@@ -692,8 +693,8 @@ final class SumiImageRow: SumiRow {
         guard let item, let layout = rowLayout else { return }
         let measurer = document?.measurer ?? .main
         let size = Self.size(of: image, alt: item.text, width: layout.textWidth, theme: theme, measurer: measurer)
-        imageView.frame = NSRect(origin: NSPoint(x: layout.left, y: layout.top), size: size)
-        alt.frame = imageView.bounds.insetBy(dx: theme.codePadding, dy: theme.codePadding)
+        picture.frame = NSRect(origin: NSPoint(x: layout.left, y: layout.top), size: size)
+        alt.frame = picture.bounds.insetBy(dx: theme.codePadding, dy: theme.codePadding)
     }
 
     @objc private func clicked() {
