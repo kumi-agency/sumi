@@ -1,0 +1,58 @@
+// Smoke test for the generated Kotlin bindings, run on the JVM with JNA.
+// See scripts/test-kotlin-bindings.sh.
+import agency.kumi.sumi.ffi.Block
+import agency.kumi.sumi.ffi.BlockKind
+import agency.kumi.sumi.ffi.SpanStyle
+import agency.kumi.sumi.ffi.StreamParser
+import agency.kumi.sumi.ffi.SumiException
+import agency.kumi.sumi.ffi.parse
+
+fun check(condition: Boolean, message: String) {
+    if (!condition) throw AssertionError(message)
+}
+
+fun main() {
+    val source = "# 标题 👩‍💻\n\nSome **bold [link](https://example.com)** text.\n\n- [x] done\n- [ ] todo\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n"
+
+    val doc = parse(source)
+    check(doc.toc.size == 1 && doc.toc[0].text == "标题 👩‍💻", "toc")
+    check(doc.blocks[0].kind == BlockKind.Heading(1u), "heading kind")
+    val strong = doc.blocks[1].text.spans[0]
+    check(strong.style == SpanStyle.Strong, "strong span")
+    // UTF-16 offsets line up with Kotlin's String indices.
+    val raw = doc.blocks[1].text.raw
+    check(raw.substring(strong.utf16Start.toInt(), strong.utf16End.toInt()) == "bold link", "utf16 range")
+
+    val parser = StreamParser()
+    val blocks = mutableListOf<Block>()
+    var lastSeq = 0uL
+    fun apply(patch: agency.kumi.sumi.ffi.StreamPatch) {
+        check(patch.seq > lastSeq, "seq increases")
+        lastSeq = patch.seq
+        while (blocks.size > patch.unchangedPrefixLen.toInt()) blocks.removeAt(blocks.size - 1)
+        blocks.addAll(patch.tail)
+        for (r in patch.revised) {
+            val i = blocks.indexOfFirst { it.id == r.id }
+            blocks[i] = r
+        }
+    }
+    var i = 0
+    while (i < source.length) {
+        val end = minOf(i + 3, source.length)
+        // Do not split a surrogate pair: chunks are passed as Kotlin strings.
+        val cut = if (end < source.length && Character.isHighSurrogate(source[end - 1])) end + 1 else end
+        apply(parser.pushDelta(source.substring(i, cut)))
+        i = cut
+    }
+    apply(parser.finish())
+    check(blocks == doc.blocks, "streamed blocks equal parse()")
+
+    try {
+        parser.pushDelta("more")
+        throw AssertionError("expected an error after finish")
+    } catch (e: SumiException.AlreadyFinished) {
+        // expected
+    }
+    parser.close()
+    println("Kotlin bindings OK: ${doc.blocks.size} blocks, ${lastSeq} patches")
+}
