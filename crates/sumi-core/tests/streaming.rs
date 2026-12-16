@@ -11,6 +11,11 @@ fn options() -> Vec<ParseOptions> {
         ParseOptions::default(),
         ParseOptions {
             soft_break: SoftBreak::Newline,
+            ..ParseOptions::default()
+        },
+        ParseOptions {
+            optimistic_inline: true,
+            ..ParseOptions::default()
         },
     ]
 }
@@ -179,4 +184,65 @@ fn crlf_split_between_cr_and_lf() {
             &ParseOptions::default(),
         );
     }
+}
+
+/// Streams `text` in one chunk with `optimistic_inline` and returns the
+/// last block before `finish`.
+fn optimistic_last(text: &str) -> sumi_core::Block {
+    let mut parser = StreamParser::new(ParseOptions {
+        optimistic_inline: true,
+        ..ParseOptions::default()
+    });
+    let mut blocks = Vec::new();
+    parser.push_delta(text).unwrap().apply(&mut blocks);
+    blocks.pop().unwrap()
+}
+
+#[test]
+fn optimistic_inline_closes_open_markers() {
+    use sumi_core::SpanStyle;
+
+    let block = optimistic_last("Some **bold");
+    assert_eq!(block.text.raw, "Some bold");
+    assert_eq!(block.text.spans[0].style, SpanStyle::Strong);
+    assert_eq!(block.text.spans[0].utf16_start, 5);
+
+    let block = optimistic_last("Call `parse(");
+    assert_eq!(block.text.raw, "Call parse(");
+    assert_eq!(block.text.spans[0].style, SpanStyle::Code);
+
+    let block = optimistic_last("See [the docs](https://exa");
+    assert_eq!(block.text.raw, "See the docs");
+    assert!(matches!(
+        &block.text.spans[0].style,
+        SpanStyle::Link { url, .. } if url == "https://exa"
+    ));
+
+    let block = optimistic_last("- item with ~~old");
+    assert_eq!(block.text.raw, "item with old");
+
+    // Without the option the markers stay literal until they are closed.
+    let mut parser = StreamParser::default();
+    let mut blocks = Vec::new();
+    parser.push_delta("Some **bold").unwrap().apply(&mut blocks);
+    assert_eq!(blocks[0].text.raw, "Some **bold");
+}
+
+#[test]
+fn optimistic_inline_leaves_finished_blocks_alone() {
+    // A paragraph followed by a blank line is complete: its literal `**`
+    // stays.
+    let mut parser = StreamParser::new(ParseOptions {
+        optimistic_inline: true,
+        ..ParseOptions::default()
+    });
+    let mut blocks = Vec::new();
+    parser
+        .push_delta("2 ** 3 is **8\n\nNext")
+        .unwrap()
+        .apply(&mut blocks);
+    assert_eq!(blocks[0].text.raw, "2 ** 3 is **8");
+    // Opening a code span at the start of a line must not turn into a fence.
+    let block = optimistic_last("``");
+    assert_eq!(block.kind, sumi_core::BlockKind::Paragraph);
 }

@@ -46,12 +46,13 @@ fn corpus_streaming_equivalence() {
         let name = path.display().to_string();
         let mut rng = Rng::new(n as u64);
         let sizes: Vec<usize> = (0..64).map(|_| 1 + rng.below(64) as usize).collect();
-        assert_stream_eq(
-            &name,
-            &text,
-            &chunk_by_sizes(&text, &sizes),
-            &ParseOptions::default(),
-        );
+        // Random chunks with optimistic inline markers, single characters
+        // without: both must end exactly like `parse()`.
+        let optimistic = ParseOptions {
+            optimistic_inline: true,
+            ..ParseOptions::default()
+        };
+        assert_stream_eq(&name, &text, &chunk_by_sizes(&text, &sizes), &optimistic);
         if text.len() < 20_000 {
             assert_stream_eq(
                 &name,

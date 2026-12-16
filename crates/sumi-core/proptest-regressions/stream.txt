@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 06cf734b39548ac78a841659b288c59a6610a76f64ed6bfd04d6dde9bd2e0149 # shrinks to lines = ["``` x", "code", "  indented", "\tTab", "   ```"], endings = ["\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n"], sizes = [1, 1, 1, 1, 1, 1, 1, 1]
+cc 8dd2ce56f8616d67237349234646020d10397b05f48df5e2176be9da5a65937c # shrinks to lines = ["```", "    ```", "code", "\0"], endings = ["\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n", "\n"], sizes = [1]

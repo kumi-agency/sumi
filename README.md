@@ -65,6 +65,12 @@ and which frozen blocks were revised because a link reference definition
 appeared later in the stream. Streaming any text in any chunking produces
 exactly the blocks of a one-pass `parse()`.
 
+A long fenced code block that is still open is extended in place rather
+than re-parsed on every chunk. Set `ParseOptions::optimistic_inline` to
+render unclosed `**`, `` ` ``, `[` and similar markers in the block being
+written as if they were closed, so raw syntax does not flash on screen;
+frozen blocks and the final result are unaffected.
+
 ## Bindings
 
 ```sh

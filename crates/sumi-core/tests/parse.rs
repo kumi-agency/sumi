@@ -54,6 +54,7 @@ fn soft_break_option() {
     assert_eq!(parse(src).blocks[0].text.raw, "one two\nthree");
     let opts = ParseOptions {
         soft_break: SoftBreak::Newline,
+        ..ParseOptions::default()
     };
     assert_eq!(
         parse_with_options(src, &opts).blocks[0].text.raw,

@@ -30,6 +30,37 @@ fn sample(target: usize) -> String {
     doc
 }
 
+/// Streams `doc` in chunks of about `size` bytes and prints timings.
+fn stream(label: &str, doc: &str, size: usize) {
+    let mut parser = StreamParser::default();
+    let mut worst = Duration::ZERO;
+    let mut total = Duration::ZERO;
+    let mut pushes = 0u32;
+    let mut pos = 0;
+    while pos < doc.len() {
+        let mut end = (pos + size).min(doc.len());
+        while !doc.is_char_boundary(end) {
+            end += 1;
+        }
+        let t = Instant::now();
+        std::hint::black_box(parser.push_delta(&doc[pos..end]).unwrap());
+        let e = t.elapsed();
+        worst = worst.max(e);
+        total += e;
+        pushes += 1;
+        pos = end;
+    }
+    let t = Instant::now();
+    std::hint::black_box(parser.finish().unwrap());
+    println!(
+        "{label}: {} pushes, mean {:?}, worst {:?}; finish() {:?}",
+        pushes,
+        total / pushes,
+        worst,
+        t.elapsed()
+    );
+}
+
 fn main() {
     let doc = sample(100 * 1024);
     println!(
@@ -46,31 +77,12 @@ fn main() {
     println!("parse(): {:?} per run", start.elapsed() / runs);
 
     // Stream in ~40-byte chunks, roughly one 30-50 ms LLM micro-batch.
-    let mut parser = StreamParser::default();
-    let mut worst = Duration::ZERO;
-    let mut total = Duration::ZERO;
-    let mut pushes = 0u32;
-    let mut pos = 0;
-    while pos < doc.len() {
-        let mut end = (pos + 40).min(doc.len());
-        while !doc.is_char_boundary(end) {
-            end += 1;
-        }
-        let t = Instant::now();
-        std::hint::black_box(parser.push_delta(&doc[pos..end]).unwrap());
-        let e = t.elapsed();
-        worst = worst.max(e);
-        total += e;
-        pushes += 1;
-        pos = end;
+    stream("push_delta(), mixed document", &doc, 40);
+
+    // A single long code block that stays open while it is written.
+    let mut code = String::from("```rust\n");
+    while code.len() < 100 * 1024 {
+        code.push_str("    let value = compute(index, &mut state); // step\n");
     }
-    let t = Instant::now();
-    std::hint::black_box(parser.finish().unwrap());
-    println!(
-        "push_delta(): {} pushes, mean {:?}, worst {:?}; finish() {:?}",
-        pushes,
-        total / pushes,
-        worst,
-        t.elapsed()
-    );
+    stream("push_delta(), open code block", &code, 40);
 }

@@ -133,6 +133,10 @@ pub enum SoftBreak {
 #[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
 pub struct ParseOptions {
     pub soft_break: SoftBreak,
+    /// Streaming only: render unclosed inline markers in the block being
+    /// written as if they were closed. Frozen blocks are not affected.
+    #[uniffi(default = false)]
+    pub optimistic_inline: bool,
 }
 
 /// An incremental update from [`StreamParser`].
@@ -228,6 +232,7 @@ impl From<ParseOptions> for sumi_core::ParseOptions {
                 SoftBreak::Space => sumi_core::SoftBreak::Space,
                 SoftBreak::Newline => sumi_core::SoftBreak::Newline,
             },
+            optimistic_inline: o.optimistic_inline,
         }
     }
 }

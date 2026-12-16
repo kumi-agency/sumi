@@ -2,6 +2,8 @@
 // See scripts/test-kotlin-bindings.sh.
 import agency.kumi.sumi.ffi.Block
 import agency.kumi.sumi.ffi.BlockKind
+import agency.kumi.sumi.ffi.ParseOptions
+import agency.kumi.sumi.ffi.SoftBreak
 import agency.kumi.sumi.ffi.SpanStyle
 import agency.kumi.sumi.ffi.StreamParser
 import agency.kumi.sumi.ffi.SumiException
@@ -54,5 +56,12 @@ fun main() {
         // expected
     }
     parser.close()
+
+    // Optimistic inline markers: the open `**` renders as bold while streaming.
+    val optimistic = StreamParser(ParseOptions(softBreak = SoftBreak.SPACE, optimisticInline = true))
+    val open = optimistic.pushDelta("Some **bold").tail.last()
+    check(open.text.raw == "Some bold" && open.text.spans[0].style == SpanStyle.Strong, "optimistic inline")
+    check(optimistic.finish().tail.last().text.raw == "Some **bold", "finish restores literal markers")
+    optimistic.close()
     println("Kotlin bindings OK: ${doc.blocks.size} blocks, ${lastSeq} patches")
 }

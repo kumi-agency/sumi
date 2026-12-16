@@ -31,6 +31,7 @@
 mod convert;
 mod ir;
 mod normalize;
+mod optimistic;
 mod options;
 mod stream;
 

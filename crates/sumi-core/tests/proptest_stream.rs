@@ -102,7 +102,10 @@ proptest! {
 
     #[test]
     fn char_by_char_matches_parse(doc in document()) {
-        let opts = ParseOptions { soft_break: SoftBreak::Newline };
+        let opts = ParseOptions {
+            soft_break: SoftBreak::Newline,
+            optimistic_inline: true,
+        };
         assert_stream_eq("generated", &doc, &chunk_by_char(&doc), &opts);
     }
 }
