@@ -207,7 +207,7 @@ data class SumiSyntaxColors(
             constant = Color(0xFF2E1F9E),
             string = Color(0xFF960F0C),
             number = Color(0xFF0A3AB9),
-            comment = Color(0xFF4A4A4F),
+            comment = Color(0xFF47474C),
             function = Color(0xFF1A5156),
             attribute = Color(0xFF6E3A00),
             variable = Color(0xFF18551D),

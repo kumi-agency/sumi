@@ -115,7 +115,7 @@ extension SumiSyntaxColors {
             constant: .sumi(light: 0x2E1F9E, dark: 0xC7B3FF),
             string: .sumi(light: 0x960F0C, dark: 0xFF9E91),
             number: .sumi(light: 0x0A3AB9, dark: 0xF5E08C),
-            comment: .sumi(light: 0x4A4A4F, dark: 0xC7C7CC),
+            comment: .sumi(light: 0x47474C, dark: 0xC7C7CC),
             function: .sumi(light: 0x1A5156, dark: 0x8FE0D0),
             attribute: .sumi(light: 0x6E3A00, dark: 0xFFB870),
             variable: .sumi(light: 0x18551D, dark: 0xA5E89A),
