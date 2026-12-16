@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Builds SumiCore.xcframework (static libraries + C headers) and the Swift
-# bindings for iOS, the iOS simulator and macOS.
+# Builds SumiFFIC.xcframework (static libraries + C headers) for iOS, the
+# iOS simulator and macOS, and refreshes the generated Swift bindings in
+# apple/Sources/SumiFFI. The root Package.swift uses the XCFramework as its
+# binary target.
 #
 # Requires macOS with Xcode and these Rust targets:
 #   rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios \
 #                     aarch64-apple-darwin x86_64-apple-darwin
 #
-# Output (in build/apple):
-#   SumiCore.xcframework       binary target for SwiftPM
-#   SumiCore.xcframework.zip   archive for GitHub Releases, with its checksum
-#   Sources/SumiFFI.swift      generated Swift API
+# Output:
+#   build/apple/SumiFFIC.xcframework       binary target for SwiftPM
+#   build/apple/SumiFFIC.xcframework.zip   archive for GitHub Releases, with its checksum
+#   apple/Sources/SumiFFI/SumiFFI.swift    generated Swift API (checked in)
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,7 +28,7 @@ for t in "${targets[@]}"; do
 done
 
 rm -rf "$out"
-mkdir -p "$out/headers" "$out/Sources" "$out/ios-sim" "$out/macos"
+mkdir -p "$out/headers" "$out/ios-sim" "$out/macos"
 
 # Swift glue, C header and module map from the host build.
 cargo build --release -p sumi-ffi
@@ -34,7 +36,7 @@ cargo run -p sumi-ffi --features bindgen --bin uniffi-bindgen -- \
   generate --library target/release/libsumi_ffi.dylib \
   --config crates/sumi-ffi/uniffi.toml \
   --language swift --no-format --out-dir "$out/generated"
-cp "$out/generated/SumiFFI.swift" "$out/Sources/"
+cp "$out/generated/SumiFFI.swift" "$root/apple/Sources/SumiFFI/SumiFFI.swift"
 cp "$out/generated/SumiFFIC.h" "$out/headers/"
 cp "$out/generated/SumiFFIC.modulemap" "$out/headers/module.modulemap"
 
@@ -51,8 +53,8 @@ xcodebuild -create-xcframework \
   -library "target/aarch64-apple-ios/release/$lib" -headers "$out/headers" \
   -library "$out/ios-sim/$lib" -headers "$out/headers" \
   -library "$out/macos/$lib" -headers "$out/headers" \
-  -output "$out/SumiCore.xcframework"
+  -output "$out/SumiFFIC.xcframework"
 
-(cd "$out" && zip -qry SumiCore.xcframework.zip SumiCore.xcframework)
-swift package compute-checksum "$out/SumiCore.xcframework.zip" > "$out/SumiCore.xcframework.zip.sha256"
-echo "Built $out/SumiCore.xcframework"
+(cd "$out" && zip -qry SumiFFIC.xcframework.zip SumiFFIC.xcframework)
+swift package compute-checksum "$out/SumiFFIC.xcframework.zip" > "$out/SumiFFIC.xcframework.zip.sha256"
+echo "Built $out/SumiFFIC.xcframework"

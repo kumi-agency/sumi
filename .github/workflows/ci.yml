@@ -54,3 +54,20 @@ jobs:
           distribution: temurin
           java-version: "17"
       - run: scripts/test-kotlin-bindings.sh
+      - name: Checked-in Swift bindings are up to date
+        run: diff -u apple/Sources/SumiFFI/SumiFFI.swift build/bindings/SumiFFI.swift
+
+  apple:
+    name: Apple packages (macOS tests, iOS build)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-darwin x86_64-apple-darwin
+      - name: Build SumiFFIC.xcframework
+        run: scripts/build-xcframework.sh
+      - name: Generated Swift bindings are up to date
+        run: git diff --exit-code apple/Sources/SumiFFI
+      - run: swift build
+      - run: swift test
+      - name: Build for the iOS simulator
+        run: xcodebuild build -scheme Sumi-Package -destination 'generic/platform=iOS Simulator' -quiet
