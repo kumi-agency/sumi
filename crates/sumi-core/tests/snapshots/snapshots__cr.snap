@@ -1,0 +1,8 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- Paragraph
+  "Old Mac line second"
+#5376 parent=- Paragraph
+  "Next para"

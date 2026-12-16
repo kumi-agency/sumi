@@ -1,0 +1,75 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- Paragraph
+  "Intro paragraph:"
+#4352 parent=- List { ordered: false, start: 1, tight: true }
+  #4353 parent=4352 ListItem { task: None }
+    #4866 parent=4353 Paragraph
+      "tight item one"
+  #8705 parent=4352 ListItem { task: None }
+    #9218 parent=8705 Paragraph
+      "tight item two"
+        [11..14) Strong
+    #14594 parent=8705 List { ordered: false, start: 1, tight: true }
+      #14595 parent=14594 ListItem { task: None }
+        #15108 parent=14595 Paragraph
+          "nested a"
+      #17923 parent=14594 ListItem { task: None }
+        #18436 parent=17923 Paragraph
+          "nested b"
+  #20737 parent=4352 ListItem { task: None }
+    #21250 parent=20737 Paragraph
+      "tight item three"
+#25856 parent=- List { ordered: true, start: 1, tight: false }
+  #25857 parent=25856 ListItem { task: None }
+    #26626 parent=25857 Paragraph
+      "ordered one"
+  #29953 parent=25856 ListItem { task: None }
+    #30722 parent=29953 Paragraph
+      "ordered two (loose)"
+    #36866 parent=29953 Paragraph
+      "continuation paragraph"
+  #43009 parent=25856 ListItem { task: None }
+    #43778 parent=43009 Paragraph
+      "ordered three"
+#47616 parent=- List { ordered: false, start: 1, tight: true }
+  #47617 parent=47616 ListItem { task: Some(false) }
+    #49154 parent=47617 Paragraph
+      "todo item"
+  #51713 parent=47616 ListItem { task: Some(true) }
+    #53250 parent=51713 Paragraph
+      "done item"
+  #55809 parent=47616 ListItem { task: Some(true) }
+    #57346 parent=55809 Paragraph
+      "done with capital"
+#62208 parent=- List { ordered: false, start: 1, tight: true }
+  #62209 parent=62208 ListItem { task: None }
+    #62722 parent=62209 Paragraph
+      "different bullet"
+#67072 parent=- List { ordered: false, start: 1, tight: true }
+  #67073 parent=67072 ListItem { task: None }
+    #67586 parent=67073 Paragraph
+      "another bullet"
+#71680 parent=- List { ordered: true, start: 10, tight: true }
+  #71681 parent=71680 ListItem { task: None }
+    #72706 parent=71681 Paragraph
+      "start at ten"
+  #76033 parent=71680 ListItem { task: None }
+    #77058 parent=76033 Paragraph
+      "eleven"
+#79104 parent=- List { ordered: false, start: 1, tight: false }
+  #79105 parent=79104 ListItem { task: None }
+    #79618 parent=79105 Paragraph
+      "item with code:"
+    #84482 parent=79105 CodeBlock { language: Some("rust"), fenced: true }
+      "fn main() {}"
+  #92161 parent=79104 ListItem { task: None }
+    #92674 parent=92161 Paragraph
+      "item with quote"
+    #97282 parent=92161 BlockQuote
+      #97795 parent=97282 Paragraph
+        "quoted inside item"
+#102912 parent=- Paragraph
+  "Text after lists."

@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5d799a4ecd9c83d08b0d82362138f2b172c305e2a266f0e5f51cdd050179f4d5 # shrinks to doc = "```\r\r**[bold link with `code`](https://example.com)**\n\n", sizes = [1]
+cc b2c5a7c10b89fa0a82ab2a14cc458e64ca799dcbb989daad031eb2f9179e1628 # shrinks to doc = "- \n[bar]: <https://example.com/c d>\n    indented code\n[foo]: https://example.com/a\n\n\n***\n[foo]: https://example.com/a\n"

@@ -1,0 +1,22 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- Paragraph
+  "CRLF line one line two"
+#6912 parent=- Heading { level: 1 }
+  "Heading"
+#10240 parent=- List { ordered: false, start: 1, tight: true }
+  #10241 parent=10240 ListItem { task: None }
+    #10754 parent=10241 Paragraph
+      "a"
+  #11521 parent=10240 ListItem { task: None }
+    #12034 parent=11521 Paragraph
+      "b"
+#13312 parent=- CodeBlock { language: None, fenced: true }
+  "code"
+#17920 parent=- Paragraph
+  "Trailing"
+
+toc:
+  h1 "Heading" -> #6912

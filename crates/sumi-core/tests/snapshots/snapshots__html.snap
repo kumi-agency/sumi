@@ -1,0 +1,17 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- HtmlBlock
+  "<div class=\"note\">\n  <p>HTML block</p>\n</div>"
+#12032 parent=- Paragraph
+  "Inline <span>html</span> and <br> inside text."
+    [7..13) Html
+    [17..24) Html
+    [29..33) Html
+#24320 parent=- HtmlBlock
+  "<!-- comment -->"
+#28928 parent=- HtmlBlock
+  "<pre>\nkeeps\n\nblank lines\n</pre>"
+#37376 parent=- Paragraph
+  "After html."

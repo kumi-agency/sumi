@@ -1,0 +1,37 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- Heading { level: 1 }
+  "Sumi"
+#2048 parent=- Paragraph
+  "A native Markdown renderer with emphasis, strong, strike and code."
+    [32..40) Emphasis
+    [42..48) Strong
+    [50..56) Strikethrough
+    [61..65) Code
+#22528 parent=- Heading { level: 1 }
+  "Setext heading"
+#30464 parent=- Heading { level: 2 }
+  "Another one"
+#36864 parent=- Paragraph
+  "Paragraph with a link and an image and an autolink https://example.com. Hard break follows\nnext line."
+    [17..21) Link https://example.com "Title"
+    [29..34) Image https://example.com/a.png
+    [51..70) Link https://example.com
+#79872 parent=- ThematicBreak
+#81152 parent=- BlockQuote
+  #81665 parent=81152 Paragraph
+    "A block quote with two lines."
+      [19..22) Emphasis
+  #91393 parent=81152 BlockQuote
+    #91906 parent=91393 Paragraph
+      "Nested quote."
+#95744 parent=- ThematicBreak
+#97024 parent=- Paragraph
+  "Final paragraph."
+
+toc:
+  h1 "Sumi" -> #0
+  h1 "Setext heading" -> #22528
+  h2 "Another one" -> #30464

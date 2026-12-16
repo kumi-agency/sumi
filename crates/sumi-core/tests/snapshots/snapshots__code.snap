@@ -1,0 +1,16 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- CodeBlock { language: None, fenced: true }
+  "plain fence"
+#5376 parent=- CodeBlock { language: Some("python"), fenced: true }
+  "def f():\n    return \"~~~\""
+#19712 parent=- CodeBlock { language: None, fenced: false }
+  "indented code\nblock"
+#26112 parent=- CodeBlock { language: Some("markdown"), fenced: true }
+  "```\ninner fence\n```"
+#36096 parent=- Paragraph
+  "Text between."
+#39936 parent=- CodeBlock { language: Some("js"), fenced: true }
+  "let unclosed = true;"

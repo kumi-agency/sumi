@@ -1,0 +1,23 @@
+[package]
+name = "sumi-core"
+description = "Markdown parsing core for Sumi: CommonMark + GFM into a flat, render-oriented IR with UTF-16 offsets and an incremental streaming parser."
+readme = "../../README.md"
+keywords = ["markdown", "commonmark", "gfm", "streaming", "parser"]
+categories = ["parser-implementations", "text-processing"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+pulldown-cmark = { workspace = true }
+unicase = { workspace = true }
+
+[dev-dependencies]
+insta = { workspace = true }
+proptest = { workspace = true }

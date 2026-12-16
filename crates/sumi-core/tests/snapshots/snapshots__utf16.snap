@@ -1,0 +1,28 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- Heading { level: 1 }
+  "标题 with emoji 🎉"
+#6656 parent=- Paragraph
+  "中文段落，包含粗体和斜体以及代码。"
+    [7..9) Strong
+    [10..12) Emphasis
+    [14..16) Code
+#22272 parent=- Paragraph
+  "Family: 👨\u{200d}👩\u{200d}👧\u{200d}👦 and flag 🇯🇵 and skin tone 👍🏽 with bold 👩\u{200d}💻 text."
+    [58..73) Strong
+#49920 parent=- Paragraph
+  "Bold link with code inside after."
+    [0..26) Strong
+    [0..26) Link https://example.com/中文
+    [15..19) Code
+#68096 parent=- Paragraph
+  "日本語の文章と English mixed、絵文字 😀 も。"
+#83712 parent=- BlockQuote
+  #84225 parent=83712 Paragraph
+    "引用 🧪 emphasis end"
+      [6..14) Emphasis
+
+toc:
+  h1 "标题 with emoji 🎉" -> #0

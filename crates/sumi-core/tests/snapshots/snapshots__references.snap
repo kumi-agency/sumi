@@ -1,0 +1,22 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- Paragraph
+  "See foo and bar and the baz and img."
+    [4..7) Link https://example.com/foo "Foo title"
+    [12..15) Link https://example.com/bar with space
+    [20..27) Link https://example.com/baz "multi\nline title"
+    [32..35) Image https://example.com/logo.png
+#26624 parent=- Paragraph
+  "Later paragraph uses foo again and [Undefined]."
+    [21..24) Link https://example.com/foo "Foo title"
+#65024 parent=- BlockQuote
+  #65537 parent=65024 Paragraph
+    "A quote with quux."
+      [13..17) Link https://example.com/quux
+#71168 parent=- List { ordered: false, start: 1, tight: true }
+  #71169 parent=71168 ListItem { task: None }
+    #71682 parent=71169 Paragraph
+      "list with quux"
+        [10..14) Link https://example.com/quux

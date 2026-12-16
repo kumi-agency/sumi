@@ -1,0 +1,45 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- Paragraph
+  "Paragraph that might become a table | header --- | ---"
+#14336 parent=- Paragraph
+  "Lazy continuation"
+#19200 parent=- BlockQuote
+  #19713 parent=19200 Paragraph
+    "quote lazy line"
+#24064 parent=- List { ordered: false, start: 1, tight: false }
+  #24065 parent=24064 ListItem { task: None }
+    #24578 parent=24065 Paragraph
+      "item continued lazily"
+    #30978 parent=24065 List { ordered: false, start: 1, tight: true }
+      #30979 parent=30978 ListItem { task: None }
+        #31492 parent=30979 Paragraph
+          "nested after blank"
+#36608 parent=- Paragraph
+  "bold italic and nested strong emphasis."
+    [0..11) Emphasis
+    [0..11) Strong
+    [16..38) Emphasis
+    [23..29) Strong
+#50176 parent=- Paragraph
+  "*not emphasis* and # not heading."
+#59904 parent=- Paragraph
+  "#Not a heading"
+#63744 parent=- Heading { level: 1 }
+  "Heading with closing hashes"
+#72960 parent=- Paragraph
+  "Indented paragraph."
+#78336 parent=- Paragraph
+  "Line with trailing backslash\nbreak."
+#88064 parent=- Paragraph
+  "Entity & © # test."
+#96512 parent=- Paragraph
+  "link with emphasis and code"
+    [0..27) Link /url with spaces "t"
+    [10..18) Emphasis
+    [23..27) Code
+
+toc:
+  h1 "Heading with closing hashes" -> #63744
