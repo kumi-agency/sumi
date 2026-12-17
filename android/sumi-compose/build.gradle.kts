@@ -81,8 +81,10 @@ tasks.withType<Test>().configureEach {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
     systemProperty("java.library.path", repoRoot.resolve("target/jni/release").absolutePath)
-    // A JVM loads a native library into one class loader only, and Robolectric
-    // tests run in a class loader of their own, so each test class gets a JVM.
+    // A JVM loads a native library into one class loader only. Robolectric
+    // runs tests in class loaders of its own, one per configuration (such as
+    // the graphics mode), so each test class gets a JVM and keeps to one
+    // configuration.
     forkEvery = 1
 }
 

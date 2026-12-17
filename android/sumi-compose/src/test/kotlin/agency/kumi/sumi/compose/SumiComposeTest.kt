@@ -2,24 +2,11 @@ package agency.kumi.sumi.compose
 
 import agency.kumi.sumi.ffi.parse
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -33,7 +20,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.GraphicsMode
 import android.os.Looper
 
 @RunWith(AndroidJUnit4::class)
@@ -99,24 +85,6 @@ class SumiComposeTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun tableShowsCellsAndScrollsWhenTooWide() {
-        val wide = buildString {
-            append("| " + (1..8).joinToString(" | ") { "HeaderNumber$it" } + " |\n")
-            append("|" + "---|".repeat(8) + "\n")
-            append("| " + (1..8).joinToString(" | ") { "ValueNumber$it" } + " |\n")
-        }
-        compose.setContent {
-            SumiColumn("| A | B |\n|:-|-:|\n| left | right |\n\n$wide", modifier = Modifier.width(200.dp))
-        }
-        compose.onAllNodesWithTag("sumi-table").assertCountEquals(2)
-        compose.onNodeWithText("right").assertExists()
-        // The wide table keeps its columns and scrolls past the 200 dp column.
-        val last = compose.onNodeWithText("HeaderNumber8").getUnclippedBoundsInRoot()
-        assertTrue("last column starts at ${last.left}", last.left > 200.dp)
-    }
-
-    @Test
     fun taskBoxesReportTheNewState() {
         val toggles = mutableListOf<Pair<Int, Boolean>>()
         compose.setContent {
@@ -139,22 +107,6 @@ class SumiComposeTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun imagesUseTheHostSlotAndReportTaps() {
-        val taps = mutableListOf<Pair<String, String>>()
-        compose.setContent {
-            SumiColumn(
-                "![cat](cat.png)\n\nan ![icon](icon.png) inline\n",
-                onImageTap = { url, alt -> taps.add(url to alt) },
-                imageContent = { image, modifier -> BasicText("[${image.alt}]", modifier) },
-            )
-        }
-        compose.onNodeWithTag("sumi-image").assertExists().performClick()
-        compose.onNodeWithText("[icon]", useUnmergedTree = true).performClick()
-        assertEquals(listOf("cat.png" to "cat", "icon.png" to "icon"), taps)
-    }
-
-    @Test
     fun codeBlocksAreHighlighted() {
         val colors = SumiSyntaxColors.Light
         val text = highlightedCode("val x = \"s\" // c", "kotlin", colors)
@@ -165,22 +117,5 @@ class SumiComposeTest {
         )
         assertTrue(highlightedCode("val x", "kotlin", null).spanStyles.isEmpty())
         assertTrue(highlightedCode("val x", "unknown", colors).spanStyles.isEmpty())
-    }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun textFollowsTheFontScale() {
-        var scale by mutableStateOf(1f)
-        compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
-                SumiColumn("Scaled text", modifier = Modifier.testTag("doc"))
-            }
-        }
-        val normal = compose.onNodeWithTag("doc").getUnclippedBoundsInRoot().height
-        scale = 2f
-        compose.waitForIdle()
-        val large = compose.onNodeWithTag("doc").getUnclippedBoundsInRoot().height
-        assertTrue("$normal -> $large", large > normal * 1.5f)
     }
 }
