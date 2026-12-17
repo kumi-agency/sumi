@@ -272,8 +272,13 @@ public final class SumiRenderer {
     }
 
     private func content(for block: Block) -> (text: NSAttributedString, table: SumiTable?) {
-        if let cached = cache[block.id], cached.block == block {
+        let cached = cache[block.id]
+        if let cached, cached.block == block {
             return (cached.text, cached.table)
+        }
+        if let cached, let text = updatedCode(cached.text, from: cached.block, to: block) {
+            cache[block.id] = (block, text, nil)
+            return (text, nil)
         }
         let text = makeText(for: block)
         var table: SumiTable?
@@ -297,7 +302,8 @@ public final class SumiRenderer {
                 .font: theme.codeFont, .foregroundColor: theme.textColor,
             ])
             if let colors = theme.syntaxColors, let language, !language.isEmpty {
-                SumiRenderer.highlight(result, language: language, colors: colors)
+                let tokens = block.codeTokens ?? highlightCode(code: block.text.raw, language: language)
+                SumiRenderer.color(result, tokens: tokens[...], colors: colors)
             }
         case .htmlBlock:
             result = NSMutableAttributedString(string: block.text.raw, attributes: [
@@ -316,14 +322,77 @@ public final class SumiRenderer {
         return result
     }
 
-    /// Colors the tokens of the code in `text`.
-    static func highlight(_ text: NSMutableAttributedString, language: String, colors: SumiSyntaxColors) {
+    /// Colors the code in `text` by its syntax tokens.
+    static func color(_ text: NSMutableAttributedString, tokens: ArraySlice<CodeToken>, colors: SumiSyntaxColors) {
         let length = UInt32(text.length)
-        for token in highlightCode(code: text.string, language: language) {
+        for token in tokens {
             guard let color = colors.color(for: token.kind), token.utf16End <= length else { continue }
             let range = NSRange(location: Int(token.utf16Start), length: Int(token.utf16End - token.utf16Start))
             text.addAttribute(.foregroundColor, value: color, range: range)
         }
+    }
+
+    /// The text of a code block that grew while streaming, made from the
+    /// text of its previous version: only the end of the code that changed
+    /// is replaced and colored again. `nil` if `old` and `new` are not two
+    /// versions of one highlighted code block, or the tokens are missing.
+    private func updatedCode(_ text: NSAttributedString, from old: Block, to new: Block) -> NSAttributedString? {
+        guard case .codeBlock(let language, _) = new.kind, old.kind == new.kind else { return nil }
+        let highlighted = theme.syntaxColors != nil && !(language ?? "").isEmpty
+        if highlighted && (old.codeTokens == nil || new.codeTokens == nil) { return nil }
+
+        let keep = SumiRenderer.commonUTF16Prefix(old.text.raw, new.text.raw)
+        guard keep <= text.length else { return nil }
+        let result = NSMutableAttributedString(attributedString: text)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = theme.lineSpacing
+        let suffix = String(new.text.raw.utf16.dropFirst(keep)) ?? ""
+        result.replaceCharacters(
+            in: NSRange(location: keep, length: result.length - keep),
+            with: NSAttributedString(string: suffix, attributes: [
+                .font: theme.codeFont, .foregroundColor: theme.textColor, .paragraphStyle: paragraph,
+            ])
+        )
+        guard highlighted, let colors = theme.syntaxColors,
+              let oldTokens = old.codeTokens, let newTokens = new.codeTokens else { return result }
+
+        // Tokens before the first one that changed keep their colors, unless
+        // they reach into the text that changed.
+        var same = 0
+        while same < oldTokens.count, same < newTokens.count, oldTokens[same] == newTokens[same] {
+            same += 1
+        }
+        var from = UInt32(keep)
+        if same < oldTokens.count { from = min(from, oldTokens[same].utf16Start) }
+        if same < newTokens.count { from = min(from, newTokens[same].utf16Start) }
+        var first = same
+        while first > 0, newTokens[first - 1].utf16End > from { first -= 1 }
+        let start = min(Int(newTokens[..<first].last?.utf16End ?? 0), Int(from))
+        result.addAttribute(
+            .foregroundColor, value: theme.textColor,
+            range: NSRange(location: start, length: result.length - start)
+        )
+        SumiRenderer.color(result, tokens: newTokens[first...], colors: colors)
+        return result
+    }
+
+    /// The length, in UTF-16 code units, of the longest common prefix of `a`
+    /// and `b` that ends between two Unicode scalars.
+    static func commonUTF16Prefix(_ a: String, _ b: String) -> Int {
+        var a = a
+        var b = b
+        let bytes = a.withUTF8 { x in
+            b.withUTF8 { y -> Int in
+                let n = min(x.count, y.count)
+                var i = 0
+                while i < n, x[i] == y[i] { i += 1 }
+                // Back up to the start of a scalar: skip continuation bytes.
+                while i > 0, i < x.count, x[i] & 0xC0 == 0x80 { i -= 1 }
+                return i
+            }
+        }
+        let index = a.utf8.index(a.startIndex, offsetBy: bytes)
+        return a.utf16.distance(from: a.startIndex, to: index)
     }
 
     /// Replaces the alternative text of inline images that have loaded with

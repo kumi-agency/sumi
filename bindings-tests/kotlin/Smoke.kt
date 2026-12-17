@@ -6,6 +6,7 @@ import agency.kumi.sumi.ffi.ParseOptions
 import agency.kumi.sumi.ffi.SoftBreak
 import agency.kumi.sumi.ffi.SpanStyle
 import agency.kumi.sumi.ffi.StreamParser
+import agency.kumi.sumi.ffi.StyledText
 import agency.kumi.sumi.ffi.SumiException
 import agency.kumi.sumi.ffi.parse
 import agency.kumi.sumi.ffi.setTaskChecked
@@ -33,6 +34,14 @@ fun main() {
         check(patch.seq > lastSeq, "seq increases")
         lastSeq = patch.seq
         while (blocks.size > patch.unchangedPrefixLen.toInt()) blocks.removeAt(blocks.size - 1)
+        patch.textEdit?.let { edit ->
+            // Only the end of the last kept block's text changed.
+            val last = blocks.last()
+            check(last.id == edit.blockId, "text edit targets the last kept block")
+            val raw = last.text.raw
+            val kept = raw.substring(0, raw.length - edit.removeUtf16.toInt())
+            blocks[blocks.size - 1] = last.copy(text = StyledText(kept + edit.insert, edit.spans))
+        }
         blocks.addAll(patch.tail)
         for (r in patch.revised) {
             val i = blocks.indexOfFirst { it.id == r.id }
@@ -62,7 +71,10 @@ fun main() {
     val optimistic = StreamParser(ParseOptions(softBreak = SoftBreak.SPACE, optimisticInline = true))
     val open = optimistic.pushDelta("Some **bold").tail.last()
     check(open.text.raw == "Some bold" && open.text.spans[0].style == SpanStyle.Strong, "optimistic inline")
-    check(optimistic.finish().tail.last().text.raw == "Some **bold", "finish restores literal markers")
+    // The block already exists, so only its changed text is sent.
+    val restored = optimistic.finish().textEdit ?: throw AssertionError("finish sends a text edit")
+    val literal = open.text.raw.dropLast(restored.removeUtf16.toInt()) + restored.insert
+    check(restored.blockId == open.id && literal == "Some **bold", "finish restores literal markers")
     optimistic.close()
 
     // Toggling a task list box rewrites only that box.

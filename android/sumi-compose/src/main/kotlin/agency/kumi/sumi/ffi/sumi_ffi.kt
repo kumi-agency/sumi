@@ -1603,7 +1603,13 @@ data class Block (
     /**
      * Inline content (empty for containers, breaks and tables).
      */
-    var `text`: StyledText
+    var `text`: StyledText, 
+    /**
+     * The syntax tokens of a code block's text, when parsed with
+     * [`ParseOptions::highlight_code`]; empty for unknown languages. `None`
+     * for other blocks, or when highlighting is off.
+     */
+    var `codeTokens`: List<CodeToken>? = null
 ) {
     
     companion object
@@ -1620,6 +1626,7 @@ public object FfiConverterTypeBlock: FfiConverterRustBuffer<Block> {
             FfiConverterOptionalULong.read(buf),
             FfiConverterTypeBlockKind.read(buf),
             FfiConverterTypeStyledText.read(buf),
+            FfiConverterOptionalSequenceTypeCodeToken.read(buf),
         )
     }
 
@@ -1628,7 +1635,8 @@ public object FfiConverterTypeBlock: FfiConverterRustBuffer<Block> {
             FfiConverterUByte.allocationSize(value.`depth`) +
             FfiConverterOptionalULong.allocationSize(value.`parentId`) +
             FfiConverterTypeBlockKind.allocationSize(value.`kind`) +
-            FfiConverterTypeStyledText.allocationSize(value.`text`)
+            FfiConverterTypeStyledText.allocationSize(value.`text`) +
+            FfiConverterOptionalSequenceTypeCodeToken.allocationSize(value.`codeTokens`)
     )
 
     override fun write(value: Block, buf: ByteBuffer) {
@@ -1637,6 +1645,7 @@ public object FfiConverterTypeBlock: FfiConverterRustBuffer<Block> {
             FfiConverterOptionalULong.write(value.`parentId`, buf)
             FfiConverterTypeBlockKind.write(value.`kind`, buf)
             FfiConverterTypeStyledText.write(value.`text`, buf)
+            FfiConverterOptionalSequenceTypeCodeToken.write(value.`codeTokens`, buf)
     }
 }
 
@@ -1731,7 +1740,13 @@ data class ParseOptions (
      * Streaming only: render unclosed inline markers in the block being
      * written as if they were closed. Frozen blocks are not affected.
      */
-    var `optimisticInline`: kotlin.Boolean = false
+    var `optimisticInline`: kotlin.Boolean = false, 
+    /**
+     * Fill in [`Block::code_tokens`] for code blocks. While streaming, the
+     * tokens of an open code block are updated incrementally and sent in
+     * [`TextEdit::tokens`].
+     */
+    var `highlightCode`: kotlin.Boolean = false
 ) {
     
     companion object
@@ -1745,17 +1760,20 @@ public object FfiConverterTypeParseOptions: FfiConverterRustBuffer<ParseOptions>
         return ParseOptions(
             FfiConverterTypeSoftBreak.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: ParseOptions) = (
             FfiConverterTypeSoftBreak.allocationSize(value.`softBreak`) +
-            FfiConverterBoolean.allocationSize(value.`optimisticInline`)
+            FfiConverterBoolean.allocationSize(value.`optimisticInline`) +
+            FfiConverterBoolean.allocationSize(value.`highlightCode`)
     )
 
     override fun write(value: ParseOptions, buf: ByteBuffer) {
             FfiConverterTypeSoftBreak.write(value.`softBreak`, buf)
             FfiConverterBoolean.write(value.`optimisticInline`, buf)
+            FfiConverterBoolean.write(value.`highlightCode`, buf)
     }
 }
 
@@ -1764,12 +1782,19 @@ public object FfiConverterTypeParseOptions: FfiConverterRustBuffer<ParseOptions>
 /**
  * An incremental update from [`StreamParser`].
  *
- * Apply with: keep the first `unchanged_prefix_len` blocks, append `tail`,
- * then replace the blocks listed in `revised` by id.
+ * Apply with: keep the first `unchanged_prefix_len` blocks, apply
+ * `text_edit` to the last kept block, append `tail`, then replace the
+ * blocks listed in `revised` by id.
  */
 data class StreamPatch (
     var `seq`: kotlin.ULong, 
     var `unchangedPrefixLen`: kotlin.UInt, 
+    /**
+     * A change at the end of the last kept block's text. While a block is
+     * being written, such as an open code block, only its new text crosses
+     * the boundary instead of the whole block.
+     */
+    var `textEdit`: TextEdit?, 
     var `tail`: List<Block>, 
     var `frozenLen`: kotlin.UInt, 
     var `revised`: List<Block>
@@ -1786,6 +1811,7 @@ public object FfiConverterTypeStreamPatch: FfiConverterRustBuffer<StreamPatch> {
         return StreamPatch(
             FfiConverterULong.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterOptionalTypeTextEdit.read(buf),
             FfiConverterSequenceTypeBlock.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterSequenceTypeBlock.read(buf),
@@ -1795,6 +1821,7 @@ public object FfiConverterTypeStreamPatch: FfiConverterRustBuffer<StreamPatch> {
     override fun allocationSize(value: StreamPatch) = (
             FfiConverterULong.allocationSize(value.`seq`) +
             FfiConverterUInt.allocationSize(value.`unchangedPrefixLen`) +
+            FfiConverterOptionalTypeTextEdit.allocationSize(value.`textEdit`) +
             FfiConverterSequenceTypeBlock.allocationSize(value.`tail`) +
             FfiConverterUInt.allocationSize(value.`frozenLen`) +
             FfiConverterSequenceTypeBlock.allocationSize(value.`revised`)
@@ -1803,6 +1830,7 @@ public object FfiConverterTypeStreamPatch: FfiConverterRustBuffer<StreamPatch> {
     override fun write(value: StreamPatch, buf: ByteBuffer) {
             FfiConverterULong.write(value.`seq`, buf)
             FfiConverterUInt.write(value.`unchangedPrefixLen`, buf)
+            FfiConverterOptionalTypeTextEdit.write(value.`textEdit`, buf)
             FfiConverterSequenceTypeBlock.write(value.`tail`, buf)
             FfiConverterUInt.write(value.`frozenLen`, buf)
             FfiConverterSequenceTypeBlock.write(value.`revised`, buf)
@@ -1872,6 +1900,73 @@ public object FfiConverterTypeTableRow: FfiConverterRustBuffer<TableRow> {
 
     override fun write(value: TableRow, buf: ByteBuffer) {
             FfiConverterSequenceTypeStyledText.write(value.`cells`, buf)
+    }
+}
+
+
+
+/**
+ * A change at the end of a block's text. The block's id, depth, parent and
+ * kind stay the same.
+ *
+ * To apply: remove the last `remove_utf16` UTF-16 code units of
+ * `text.raw`, append `insert`, set `text.spans` to `spans`, and apply
+ * `tokens` to `code_tokens`.
+ */
+data class TextEdit (
+    /**
+     * The id of the edited block, the last block the patch keeps.
+     */
+    var `blockId`: kotlin.ULong, 
+    /**
+     * UTF-16 code units removed from the end of the text, usually 0.
+     */
+    var `removeUtf16`: kotlin.UInt, 
+    /**
+     * Text appended after the removal.
+     */
+    var `insert`: kotlin.String, 
+    /**
+     * All spans of the new text. Empty for code blocks.
+     */
+    var `spans`: List<TextSpan>, 
+    /**
+     * New syntax tokens of a highlighted code block.
+     */
+    var `tokens`: TokenEdit?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTextEdit: FfiConverterRustBuffer<TextEdit> {
+    override fun read(buf: ByteBuffer): TextEdit {
+        return TextEdit(
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeTextSpan.read(buf),
+            FfiConverterOptionalTypeTokenEdit.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TextEdit) = (
+            FfiConverterULong.allocationSize(value.`blockId`) +
+            FfiConverterUInt.allocationSize(value.`removeUtf16`) +
+            FfiConverterString.allocationSize(value.`insert`) +
+            FfiConverterSequenceTypeTextSpan.allocationSize(value.`spans`) +
+            FfiConverterOptionalTypeTokenEdit.allocationSize(value.`tokens`)
+    )
+
+    override fun write(value: TextEdit, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`blockId`, buf)
+            FfiConverterUInt.write(value.`removeUtf16`, buf)
+            FfiConverterString.write(value.`insert`, buf)
+            FfiConverterSequenceTypeTextSpan.write(value.`spans`, buf)
+            FfiConverterOptionalTypeTokenEdit.write(value.`tokens`, buf)
     }
 }
 
@@ -1950,6 +2045,43 @@ public object FfiConverterTypeTocEntry: FfiConverterRustBuffer<TocEntry> {
             FfiConverterUByte.write(value.`level`, buf)
             FfiConverterString.write(value.`text`, buf)
             FfiConverterULong.write(value.`blockId`, buf)
+    }
+}
+
+
+
+/**
+ * New syntax tokens for the end of a code block: drop the tokens that start
+ * at or after `from_utf16` and append `tokens`. No token spans
+ * `from_utf16`, so the tokens before it stay valid.
+ */
+data class TokenEdit (
+    var `fromUtf16`: kotlin.UInt, 
+    var `tokens`: List<CodeToken>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTokenEdit: FfiConverterRustBuffer<TokenEdit> {
+    override fun read(buf: ByteBuffer): TokenEdit {
+        return TokenEdit(
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypeCodeToken.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TokenEdit) = (
+            FfiConverterUInt.allocationSize(value.`fromUtf16`) +
+            FfiConverterSequenceTypeCodeToken.allocationSize(value.`tokens`)
+    )
+
+    override fun write(value: TokenEdit, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`fromUtf16`, buf)
+            FfiConverterSequenceTypeCodeToken.write(value.`tokens`, buf)
     }
 }
 
@@ -2669,6 +2801,102 @@ public object FfiConverterOptionalTypeParseOptions: FfiConverterRustBuffer<Parse
         } else {
             buf.put(1)
             FfiConverterTypeParseOptions.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTextEdit: FfiConverterRustBuffer<TextEdit?> {
+    override fun read(buf: ByteBuffer): TextEdit? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTextEdit.read(buf)
+    }
+
+    override fun allocationSize(value: TextEdit?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTextEdit.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TextEdit?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTextEdit.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTokenEdit: FfiConverterRustBuffer<TokenEdit?> {
+    override fun read(buf: ByteBuffer): TokenEdit? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTokenEdit.read(buf)
+    }
+
+    override fun allocationSize(value: TokenEdit?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTokenEdit.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TokenEdit?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTokenEdit.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceTypeCodeToken: FfiConverterRustBuffer<List<CodeToken>?> {
+    override fun read(buf: ByteBuffer): List<CodeToken>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceTypeCodeToken.read(buf)
+    }
+
+    override fun allocationSize(value: List<CodeToken>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceTypeCodeToken.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<CodeToken>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceTypeCodeToken.write(value, buf)
         }
     }
 }

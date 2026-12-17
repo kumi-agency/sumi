@@ -27,7 +27,7 @@ and ~~struck out~~ text.
 ### A code block
 
 ```swift
-let stream = SumiStream(options: ParseOptions(softBreak: .space, optimisticInline: true))
+let stream = SumiStream(options: ParseOptions(softBreak: .space, optimisticInline: true, highlightCode: true))
 for await chunk in reply {
     stream.push(chunk)
 }

@@ -82,6 +82,43 @@ final class SumiCoreTests: XCTestCase {
         XCTAssertEqual(store.frozenCount, store.blocks.count)
     }
 
+    func testOpenCodeStreamsAsTextEdits() throws {
+        let markdown = "Intro\n\n```rust\nfn main() {\n    let s = \"a\nb\"; // é 😀\n    /* long\n comment */\n}\n```\n\nAfter"
+        let options = SumiStream.defaultOptions
+        let parser = StreamParser(options: options)
+        var store = SumiBlockStore()
+        var edits = 0
+        for character in markdown {
+            let patch = try parser.pushDelta(chunk: String(character))
+            if let edit = patch.textEdit {
+                edits += 1
+                XCTAssertTrue(patch.tail.isEmpty)
+                // Only new text: the indentation of a line is sent with its
+                // first character, since it could start the closing fence.
+                XCTAssertLessThanOrEqual(edit.insert.count, 5)
+            }
+            XCTAssertTrue(store.apply(patch))
+        }
+        XCTAssertTrue(store.apply(try parser.finish()))
+        XCTAssertGreaterThan(edits, 40)
+        XCTAssertEqual(store.blocks, parse(markdown: markdown, options: options).blocks)
+        let code = try XCTUnwrap(store.blocks.first { $0.codeTokens != nil })
+        XCTAssertFalse(code.codeTokens?.isEmpty ?? true)
+    }
+
+    func testRendererUpdatesStreamingCodeInPlace() throws {
+        let markdown = "```swift\nlet s = \"a\" // é 😀\nfunc f() {\n    /* multi\n line */ return 1\n}\n"
+        let parser = StreamParser(options: SumiStream.defaultOptions)
+        var store = SumiBlockStore()
+        let renderer = SumiRenderer()
+        for character in markdown {
+            store.apply(try parser.pushDelta(chunk: String(character)))
+            let streamed = renderer.items(for: store.blocks)
+            let fresh = SumiRenderer().items(for: store.blocks)
+            XCTAssertEqual(streamed.map(\.text), fresh.map(\.text))
+        }
+    }
+
     func testBlockStoreRejectsOutOfOrderPatches() throws {
         let parser = StreamParser(options: nil)
         let first = try parser.pushDelta(chunk: "one\n\ntwo")

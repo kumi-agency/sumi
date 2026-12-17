@@ -37,3 +37,6 @@ sql = []
 swift = []
 toml = []
 yaml = []
+
+[dev-dependencies]
+proptest = { workspace = true }

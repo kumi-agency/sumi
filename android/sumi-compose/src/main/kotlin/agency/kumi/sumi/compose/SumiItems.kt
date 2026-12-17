@@ -3,6 +3,7 @@ package agency.kumi.sumi.compose
 import agency.kumi.sumi.ffi.Alignment
 import agency.kumi.sumi.ffi.Block
 import agency.kumi.sumi.ffi.BlockKind
+import agency.kumi.sumi.ffi.CodeToken
 import agency.kumi.sumi.ffi.SpanStyle
 import agency.kumi.sumi.ffi.StyledText
 import androidx.compose.runtime.Immutable
@@ -16,8 +17,13 @@ sealed interface SumiItemKind {
     /** A heading of level 1 to 6. */
     data class Heading(val level: Int) : SumiItemKind
 
-    /** A code block, shown in monospace with horizontal scrolling. */
-    data class Code(val language: String?) : SumiItemKind
+    /**
+     * A code block, shown in monospace with horizontal scrolling.
+     *
+     * @property tokens the syntax tokens of the code, when it was parsed with
+     *   `highlightCode`; otherwise the code is highlighted when shown.
+     */
+    data class Code(val language: String?, val tokens: List<CodeToken>? = null) : SumiItemKind
 
     /** A raw HTML block, shown as its source. */
     data object Html : SumiItemKind
@@ -273,7 +279,7 @@ internal fun blockImage(block: Block): SumiImage? {
 
 private fun itemKind(block: Block, blockImages: Boolean): SumiItemKind = when (val kind = block.kind) {
     is BlockKind.Heading -> SumiItemKind.Heading(kind.level.toInt())
-    is BlockKind.CodeBlock -> SumiItemKind.Code(kind.language)
+    is BlockKind.CodeBlock -> SumiItemKind.Code(kind.language, block.codeTokens)
     BlockKind.HtmlBlock -> SumiItemKind.Html
     is BlockKind.Table -> SumiItemKind.Table(kind.alignments, kind.header, kind.rows.map { it.cells })
     BlockKind.ThematicBreak -> SumiItemKind.Rule

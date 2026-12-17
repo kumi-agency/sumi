@@ -1,7 +1,5 @@
 package agency.kumi.sumi.compose
 
-import agency.kumi.sumi.ffi.ParseOptions
-import agency.kumi.sumi.ffi.SoftBreak
 import agency.kumi.sumi.ffi.parse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,7 +19,8 @@ class SumiStreamStateTest {
     fun streamedBlocksEqualOnePassParse() {
         val markdown = "# 标题 👩‍💻\n\nSome **bold [link](https://example.com)** text.\n\n" +
             "- [x] done\n- [ ] todo\n\n```rust\nfn main() {}\n```\n\n[r]: https://example.com\n"
-        val options = ParseOptions(softBreak = SoftBreak.SPACE, optimisticInline = true)
+        // The default options highlight code as it streams.
+        val options = SumiStreamState.DEFAULT_OPTIONS
         // Run updates on the worker thread; Compose state may be written from any thread.
         val state = SumiStreamState(options, Executor { it.run() })
         // Chunks of three UTF-16 units split the emoji's surrogate pairs.

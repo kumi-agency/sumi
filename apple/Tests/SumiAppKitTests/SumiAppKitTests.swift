@@ -27,12 +27,12 @@ final class SumiAppKitTests: XCTestCase {
         ---
         """
         let view = makeView()
-        let parser = StreamParser(options: nil)
-        var blocks: [Block] = []
+        let options = SumiStream.defaultOptions
+        let parser = StreamParser(options: options)
+        var store = SumiBlockStore()
         func apply(_ patch: StreamPatch) {
-            blocks.removeSubrange(Int(patch.unchangedPrefixLen)...)
-            blocks.append(contentsOf: patch.tail)
-            view.setBlocks(blocks)
+            XCTAssertTrue(store.apply(patch))
+            view.setBlocks(store.blocks)
             XCTAssertEqual(view.tableView.numberOfRows, view.items.count)
         }
         var index = markdown.startIndex
@@ -43,7 +43,7 @@ final class SumiAppKitTests: XCTestCase {
         }
         apply(try parser.finish())
 
-        let expected = parse(markdown: markdown, options: nil).blocks
+        let expected = parse(markdown: markdown, options: options).blocks
         XCTAssertEqual(view.blocks, expected)
         view.layoutSubtreeIfNeeded()
         for row in 0..<view.tableView.numberOfRows {

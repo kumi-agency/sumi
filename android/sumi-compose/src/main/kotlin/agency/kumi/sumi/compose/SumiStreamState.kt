@@ -116,8 +116,12 @@ class SumiStreamState(
     }
 
     companion object {
-        /** Spaces for soft line breaks, and open markers closed while streaming. */
-        val DEFAULT_OPTIONS = ParseOptions(softBreak = SoftBreak.SPACE, optimisticInline = true)
+        /**
+         * Spaces for soft line breaks, open markers closed while streaming,
+         * and code blocks highlighted as they stream, so that each push only
+         * highlights and sends the new code.
+         */
+        val DEFAULT_OPTIONS = ParseOptions(softBreak = SoftBreak.SPACE, optimisticInline = true, highlightCode = true)
     }
 }
 

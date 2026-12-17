@@ -68,7 +68,7 @@ final class StreamingModel: ObservableObject {
     var tokenCount: Int { tokens.count }
 
     private static func makeStream() -> SumiStream {
-        SumiStream(options: ParseOptions(softBreak: .space, optimisticInline: true))
+        SumiStream(options: ParseOptions(softBreak: .space, optimisticInline: true, highlightCode: true))
     }
 
     func toggle() {

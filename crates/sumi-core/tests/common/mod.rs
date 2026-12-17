@@ -159,6 +159,24 @@ impl Applied {
             expected_frozen.insert(r.id, r.clone());
         }
 
+        // A text edit changes the end of the last kept block, which was not
+        // frozen.
+        if let Some(edit) = &patch.text_edit {
+            assert!(unchanged > self.frozen_len, "text edit of a frozen block");
+            let old = &self.blocks[unchanged - 1];
+            assert_eq!(old.id, edit.block_id, "text edit of another block");
+            let removed = &old.text.raw[edit.keep_bytes..];
+            assert_eq!(
+                edit.remove_utf16,
+                sumi_core::utf16_len(removed),
+                "remove_utf16 does not match keep_bytes"
+            );
+            assert!(
+                removed != edit.insert || old.text.spans != edit.spans,
+                "text edit without a change"
+            );
+        }
+
         let old_frozen_ids: Vec<u64> = self.blocks[..self.frozen_len]
             .iter()
             .map(|b| b.id)

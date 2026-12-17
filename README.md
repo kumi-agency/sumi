@@ -63,14 +63,21 @@ assert_eq!(blocks, sumi_core::parse("# Hello\n\nSome **bold** text.").blocks);
 Each `StreamPatch` says how many leading blocks are unchanged, which blocks
 replace the rest, how many blocks are frozen (they will never change again),
 and which frozen blocks were revised because a link reference definition
-appeared later in the stream. Streaming any text in any chunking produces
-exactly the blocks of a one-pass `parse()`.
+appeared later in the stream. When text is only added to the block being
+written, the patch carries a `TextEdit` with just the end of that block's
+text that changed, instead of the whole block. Streaming any text in any
+chunking produces exactly the blocks of a one-pass `parse()`.
 
 A long fenced code block that is still open is extended in place rather
-than re-parsed on every chunk. Set `ParseOptions::optimistic_inline` to
-render unclosed `**`, `` ` ``, `[` and similar markers in the block being
-written as if they were closed, so raw syntax does not flash on screen;
-frozen blocks and the final result are unaffected.
+than re-parsed on every chunk. With `ParseOptions::highlight_code` in the
+bindings, code blocks carry their syntax tokens, and an open code block is
+highlighted incrementally: each patch carries only the tokens of the new
+code.
+
+Set `ParseOptions::optimistic_inline` to render unclosed `**`, `` ` ``, `[`
+and similar markers in the block being written as if they were closed, so
+raw syntax does not flash on screen; frozen blocks and the final result are
+unaffected.
 
 ## Bindings
 
@@ -98,7 +105,7 @@ import SumiSwiftUI
 
 struct ChatMessage: View {
     @StateObject private var stream = SumiStream(
-        options: ParseOptions(softBreak: .space, optimisticInline: true))
+        options: ParseOptions(softBreak: .space, optimisticInline: true, highlightCode: true))
 
     var body: some View {
         SumiView(blocks: stream.blocks, onLinkTap: { url in

@@ -42,7 +42,7 @@ pub use ir::{
     TableRow, TextSpan, TocEntry,
 };
 pub use options::{ParseOptions, SoftBreak};
-pub use stream::{StreamError, StreamParser, StreamPatch};
+pub use stream::{StreamError, StreamParser, StreamPatch, TextEdit};
 
 /// Parses a Markdown document with default options.
 pub fn parse(markdown: &str) -> Document {

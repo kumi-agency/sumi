@@ -97,28 +97,105 @@ struct Lexer<'a> {
     line_start: bool,
     /// The previous word was a function keyword.
     after_function_keyword: bool,
+    /// Where lexing may resume, recorded only when lexing incrementally.
+    checkpoints: Option<Checkpoints>,
 }
 
+/// Line starts at which the lexer is between tokens, so that lexing can
+/// resume there after the code after them has changed.
+struct Checkpoints {
+    list: Vec<Checkpoint>,
+    /// Byte offset of `chars[0]` in the whole code.
+    base_byte: usize,
+    /// Byte offset of `chars[pos]`, kept up to date at line starts.
+    byte: usize,
+    /// `pos` at the last line start seen.
+    char_pos: usize,
+}
+
+/// Lexer state at the start of a line.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Checkpoint {
+    pub byte: usize,
+    pub utf16: u32,
+    pub token_count: usize,
+    pub after_function_keyword: bool,
+}
+
+/// Checkpoints are at least this many bytes apart.
+const CHECKPOINT_SPACING: usize = 128;
+
 pub(crate) fn tokens(code: &str, spec: &Spec) -> Vec<Token> {
-    let chars: Vec<char> = code.chars().collect();
-    let mut utf16 = Vec::with_capacity(chars.len() + 1);
-    let mut offset = 0u32;
-    for c in &chars {
-        utf16.push(offset);
-        offset += c.len_utf16() as u32;
-    }
-    utf16.push(offset);
-    let mut lexer = Lexer {
-        spec,
-        chars,
-        utf16,
-        pos: 0,
-        tokens: Vec::new(),
-        line_start: true,
-        after_function_keyword: false,
-    };
+    let mut lexer = Lexer::new(spec, code, 0);
     lexer.run();
     lexer.tokens
+}
+
+/// Lexes `code` from a line start that `start` describes, appending tokens
+/// to `tokens` and checkpoints to `checkpoints`.
+pub(crate) fn resume(
+    code: &str,
+    spec: &Spec,
+    start: Checkpoint,
+    tokens: &mut Vec<Token>,
+    checkpoints: &mut Vec<Checkpoint>,
+) {
+    let mut lexer = Lexer::new(spec, &code[start.byte..], start.utf16);
+    lexer.after_function_keyword = start.after_function_keyword;
+    lexer.tokens = std::mem::take(tokens);
+    lexer.checkpoints = Some(Checkpoints {
+        list: std::mem::take(checkpoints),
+        base_byte: start.byte,
+        byte: start.byte,
+        char_pos: 0,
+    });
+    lexer.run();
+    *tokens = lexer.tokens;
+    *checkpoints = lexer.checkpoints.map(|c| c.list).unwrap_or_default();
+}
+
+impl<'a> Lexer<'a> {
+    fn new(spec: &'a Spec, code: &str, base_utf16: u32) -> Self {
+        let chars: Vec<char> = code.chars().collect();
+        let mut utf16 = Vec::with_capacity(chars.len() + 1);
+        let mut offset = base_utf16;
+        for c in &chars {
+            utf16.push(offset);
+            offset += c.len_utf16() as u32;
+        }
+        utf16.push(offset);
+        Lexer {
+            spec,
+            chars,
+            utf16,
+            pos: 0,
+            tokens: Vec::new(),
+            line_start: true,
+            after_function_keyword: false,
+            checkpoints: None,
+        }
+    }
+
+    /// Records a checkpoint at the current position, a line start.
+    fn checkpoint(&mut self) {
+        let Some(cp) = &mut self.checkpoints else {
+            return;
+        };
+        cp.byte += self.chars[cp.char_pos..self.pos]
+            .iter()
+            .map(|c| c.len_utf8())
+            .sum::<usize>();
+        cp.char_pos = self.pos;
+        let last = cp.list.last().map_or(cp.base_byte, |c| c.byte);
+        if cp.byte >= last + CHECKPOINT_SPACING {
+            cp.list.push(Checkpoint {
+                byte: cp.byte,
+                utf16: self.utf16[self.pos],
+                token_count: self.tokens.len(),
+                after_function_keyword: self.after_function_keyword,
+            });
+        }
+    }
 }
 
 impl Lexer<'_> {
@@ -158,6 +235,7 @@ impl Lexer<'_> {
             if c == '\n' {
                 self.line_start = true;
                 self.pos += 1;
+                self.checkpoint();
                 continue;
             }
             if c.is_whitespace() {

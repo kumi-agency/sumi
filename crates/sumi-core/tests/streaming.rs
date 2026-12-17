@@ -96,8 +96,12 @@ fn freezes_settled_blocks_while_streaming() {
 
     let p3 = parser.push_delta(" paragraph.\n").unwrap();
     assert_eq!(p3.frozen_len, 2, "the first paragraph is now settled");
-    assert_eq!(p3.unchanged_prefix_len, 2);
-    assert_eq!(p3.tail[0].text.raw, "Second paragraph.");
+    // Only the new end of the second paragraph is sent.
+    assert_eq!(p3.unchanged_prefix_len, 3);
+    assert!(p3.tail.is_empty());
+    let edit = p3.text_edit.unwrap();
+    assert_eq!((edit.keep_bytes, edit.remove_utf16), (6, 0));
+    assert_eq!(edit.insert, " paragraph.");
 
     let p4 = parser.finish().unwrap();
     assert_eq!(p4.frozen_len, 3);

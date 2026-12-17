@@ -46,7 +46,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::convert::{parse_region, DefMap, LabelKey};
-use crate::ir::{Block, BlockKind, Document};
+use crate::ir::{utf16_len, Block, BlockKind, Document, TextSpan};
 use crate::optimistic;
 use crate::options::ParseOptions;
 
@@ -56,6 +56,7 @@ use crate::options::ParseOptions;
 ///
 /// ```text
 /// blocks.truncate(patch.unchanged_prefix_len);
+/// if let Some(edit) = patch.text_edit { edit the last kept block's text }
 /// blocks.extend(patch.tail);
 /// for block in patch.revised { replace the block with the same id }
 /// ```
@@ -67,12 +68,17 @@ pub struct StreamPatch {
     /// in order.
     pub seq: u64,
     /// The first `unchanged_prefix_len` blocks of the previous document are
-    /// unchanged. Always at least the previous patch's `frozen_len`.
+    /// kept. Always at least the previous patch's `frozen_len`.
     pub unchanged_prefix_len: u32,
-    /// Replaces every block after the unchanged prefix.
+    /// A change to the text of the last kept block, which is otherwise
+    /// unchanged. Instead of the whole block, only the end of its text that
+    /// changed crosses the FFI boundary. It is set when text was appended to
+    /// a block that is still being written, such as an open code block.
+    pub text_edit: Option<TextEdit>,
+    /// Replaces every block after the kept prefix.
     pub tail: Vec<Block>,
     /// The first `frozen_len` blocks of the new document are frozen and will
-    /// never appear in a later `tail`.
+    /// never appear in a later `tail` or `text_edit`.
     pub frozen_len: u32,
     /// Already frozen blocks whose inline content changed because a link
     /// reference definition they use has appeared. Matched by `id`; a
@@ -80,17 +86,88 @@ pub struct StreamPatch {
     pub revised: Vec<Block>,
 }
 
+/// A change at the end of a block's text: remove the last bytes of
+/// [`StyledText::raw`] (counted both in bytes and in UTF-16 code units),
+/// append [`insert`](Self::insert) and replace the spans.
+///
+/// The block's id, depth, parent and kind stay the same.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextEdit {
+    /// The id of the edited block, the last block that the patch keeps.
+    pub block_id: u64,
+    /// Number of bytes of the old text that stay, from the start.
+    pub keep_bytes: usize,
+    /// Number of UTF-16 code units removed from the end of the old text,
+    /// the same text as the bytes after `keep_bytes`.
+    pub remove_utf16: u32,
+    /// Text appended after the removal.
+    pub insert: String,
+    /// All spans of the new text. Empty for code blocks.
+    pub spans: Vec<TextSpan>,
+}
+
+impl TextEdit {
+    /// Applies the edit to `block`'s text.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `keep_bytes` is not a char boundary of the text.
+    pub fn apply(self, block: &mut Block) {
+        debug_assert_eq!(block.id, self.block_id, "edit applied to another block");
+        block.text.raw.truncate(self.keep_bytes);
+        block.text.raw.push_str(&self.insert);
+        block.text.spans = self.spans;
+    }
+
+    /// Computes the edit that turns `old` into `new`, two versions of the
+    /// same block. Returns `None` if they share no text at the start.
+    fn between(old: &Block, new: &Block) -> Option<Self> {
+        let keep = common_prefix(&old.text.raw, &new.text.raw);
+        if keep == 0 {
+            return None;
+        }
+        Some(Self {
+            block_id: new.id,
+            keep_bytes: keep,
+            remove_utf16: utf16_len(&old.text.raw[keep..]),
+            insert: new.text.raw[keep..].to_owned(),
+            spans: new.text.spans.clone(),
+        })
+    }
+}
+
+/// Length in bytes of the longest common prefix of `a` and `b` that ends at
+/// a char boundary.
+fn common_prefix(a: &str, b: &str) -> usize {
+    let mut n = a
+        .as_bytes()
+        .iter()
+        .zip(b.as_bytes())
+        .take_while(|(x, y)| x == y)
+        .count();
+    while !a.is_char_boundary(n) {
+        n -= 1;
+    }
+    n
+}
+
 impl StreamPatch {
     /// Applies this patch to a list of blocks.
     ///
     /// # Panics
     ///
-    /// Panics if `unchanged_prefix_len` is larger than `blocks.len()`, which
-    /// means patches were applied out of order.
+    /// Panics if `unchanged_prefix_len` is larger than `blocks.len()`, or a
+    /// text edit has no block to edit, which means patches were applied out
+    /// of order.
     pub fn apply(self, blocks: &mut Vec<Block>) {
         let keep = self.unchanged_prefix_len as usize;
         assert!(keep <= blocks.len(), "patch applied out of order");
         blocks.truncate(keep);
+        if let Some(edit) = self.text_edit {
+            let block = blocks.last_mut().expect("patch applied out of order");
+            assert_eq!(block.id, edit.block_id, "patch applied out of order");
+            edit.apply(block);
+        }
         blocks.extend(self.tail);
         if !self.revised.is_empty() {
             let frozen = self.frozen_len as usize;
@@ -203,15 +280,20 @@ impl OpenCode {
         };
         // Use append mode only if it reproduces what the parser produced.
         match open.scan(src) {
-            Some(text) if text == block.text.raw => Some(open),
+            Some((0, text)) if text == block.text.raw => Some(open),
             _ => None,
         }
     }
 
-    /// Scans the source added since the last scan. Returns the code text, or
-    /// `None` if a line closes (or may close) the fence.
-    fn scan(&mut self, src: &str) -> Option<String> {
+    /// Scans the source added since the last scan. Returns `(start, text)`,
+    /// where `text` is the code text from byte `start` on; the text before
+    /// `start` is the same as after the previous scan. Returns `None` if a
+    /// line closes (or may close) the fence.
+    fn scan(&mut self, src: &str) -> Option<(usize, String)> {
         let bytes = src.as_bytes();
+        // The previous text holds every complete line scanned so far, but
+        // its last line ending may have been dropped.
+        let start = self.lines.len().saturating_sub(1);
         let mut pos = self.scanned_to;
         while let Some(i) = bytes[pos..].iter().position(|&b| b == b'\n') {
             let mut end = pos + i;
@@ -237,13 +319,13 @@ impl OpenCode {
         // The parser drops an incomplete last line of up to three spaces,
         // which could still become the indentation of a closing fence.
         let fence_indent = partial.len() <= 3 && partial.bytes().all(|b| b == b' ');
-        let mut text = self.lines.clone();
+        let mut text = self.lines[start..].to_owned();
         if !fence_indent {
             push_code_line(&mut text, partial);
         }
         // Like the parser, drop one trailing line ending.
         text.pop();
-        Some(text)
+        Some((start, text))
     }
 
     /// Whether `line` is a closing fence: up to three spaces, at least
@@ -334,6 +416,16 @@ impl StreamParser {
         self.frozen.len()
     }
 
+    /// The current version of the block `id`, if it is in the document.
+    /// Fast for the last blocks, which are the ones that change.
+    pub fn block(&self, id: u64) -> Option<&Block> {
+        self.active
+            .iter()
+            .rev()
+            .chain(self.frozen.iter().rev())
+            .find(|b| b.id == id)
+    }
+
     /// A snapshot of the current document.
     pub fn document(&self) -> Document {
         let mut blocks = self.frozen.clone();
@@ -416,7 +508,23 @@ impl StreamParser {
             .zip(new_unfrozen)
             .take_while(|(a, b)| a == b)
             .count();
-        let unchanged = prev_frozen_len + same;
+        let mut unchanged = prev_frozen_len + same;
+        // When the first changed block is the same block with more text,
+        // send only the end of its text.
+        let mut text_edit = None;
+        let first_new = self.frozen.iter().chain(self.active.iter()).nth(unchanged);
+        if let (Some(old), Some(new)) = (prev_active.get(same), first_new) {
+            let same_block = old.id == new.id
+                && old.depth == new.depth
+                && old.parent_id == new.parent_id
+                && old.kind == new.kind;
+            if same_block {
+                text_edit = TextEdit::between(old, new);
+                if text_edit.is_some() {
+                    unchanged += 1;
+                }
+            }
+        }
         let tail: Vec<Block> = self
             .frozen
             .iter()
@@ -428,6 +536,7 @@ impl StreamParser {
         StreamPatch {
             seq: self.seq,
             unchanged_prefix_len: to_u32(unchanged),
+            text_edit,
             tail,
             frozen_len: to_u32(self.frozen.len()),
             revised,
@@ -435,22 +544,35 @@ impl StreamParser {
     }
 
     /// Extends an open code block at the end of the document without
-    /// re-parsing it. Returns `None` if append mode does not apply.
+    /// re-parsing it. Only the new end of the code is looked at and sent, so
+    /// a push costs time in proportion to the chunk, not to the block.
+    /// Returns `None` if append mode does not apply.
     fn append_code(&mut self) -> Option<StreamPatch> {
-        let text = self.open_code.as_mut()?.scan(&self.buf)?;
+        let (start, text) = self.open_code.as_mut()?.scan(&self.buf)?;
         self.seq += 1;
-        let mut unchanged = self.frozen.len() + self.active.len();
+        let unchanged = self.frozen.len() + self.active.len();
         let block = self.active.last_mut()?;
-        let mut tail = Vec::new();
-        if block.text.raw != text {
-            block.text.raw = text;
-            unchanged -= 1;
-            tail.push(block.clone());
-        }
+        let old = &block.text.raw;
+        let keep = start + common_prefix(&old[start..], &text);
+        let insert = &text[keep - start..];
+        let text_edit = if keep == old.len() && insert.is_empty() {
+            None
+        } else {
+            let edit = TextEdit {
+                block_id: block.id,
+                keep_bytes: keep,
+                remove_utf16: utf16_len(&old[keep..]),
+                insert: insert.to_owned(),
+                spans: Vec::new(),
+            };
+            edit.clone().apply(block);
+            Some(edit)
+        };
         Some(StreamPatch {
             seq: self.seq,
             unchanged_prefix_len: to_u32(unchanged),
-            tail,
+            text_edit,
+            tail: Vec::new(),
             frozen_len: to_u32(self.frozen.len()),
             revised: Vec::new(),
         })
@@ -746,9 +868,27 @@ mod tests {
         assert!(parser.open_code.is_some());
         let patch = parser.push_delta("let a = 1;\n").unwrap();
         assert!(parser.open_code.is_some());
-        assert_eq!(patch.unchanged_prefix_len, 1);
-        assert_eq!(patch.tail.len(), 1);
-        assert_eq!(patch.tail[0].text.raw, "let a = 1;");
+        assert_eq!(patch.unchanged_prefix_len, 2);
+        assert!(patch.tail.is_empty());
+        let edit = patch.text_edit.unwrap();
+        assert_eq!((edit.keep_bytes, edit.remove_utf16), (0, 0));
+        assert_eq!(edit.insert, "let a = 1;");
+        // Only the new end of the code is sent.
+        let edit = parser
+            .push_delta("let b = 2;\n")
+            .unwrap()
+            .text_edit
+            .unwrap();
+        assert_eq!((edit.keep_bytes, edit.remove_utf16), (10, 0));
+        assert_eq!(edit.insert, "\nlet b = 2;");
+        // A trailing `\r` is replaced once the next chunk shows the line end.
+        let edit = parser.push_delta("x\r").unwrap().text_edit.unwrap();
+        assert_eq!(edit.insert, "\nx\r");
+        let edit = parser.push_delta("\n").unwrap().text_edit.unwrap();
+        assert_eq!(
+            (edit.keep_bytes, edit.remove_utf16, edit.insert.as_str()),
+            (23, 1, "")
+        );
         parser.push_delta("```").unwrap();
         assert!(parser.open_code.is_none());
     }

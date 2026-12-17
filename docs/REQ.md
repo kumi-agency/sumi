@@ -49,11 +49,12 @@
 
 - `seq: u64`: strictly increasing; the host must apply patches in order.
 - `unchanged_prefix_len: u32`: the first N blocks of the previous document are unchanged.
+- `text_edit: Option<TextEdit>`: a change to the text of the last kept block (block N), when text was only added to the block being written. It holds the number of UTF-16 code units removed from the end of the text (usually 0), the text appended, and the block's new spans, so only the new text crosses the boundary instead of the whole block. The bindings also carry the syntax tokens of the new code of an open code block when `highlight_code` is set.
 - `tail: Vec<Block>`: replaces every block after the first N.
 - `frozen_len: u32`: the first M blocks are permanently frozen and will never appear in `tail` again. It is guaranteed that `unchanged_prefix_len >= previous frozen_len`, so a freeze is never retracted.
 - `revised: Vec<Block>`: used only for back-filling reference links (see "Reference definitions"). Replaces the inline content of already frozen blocks in place, matched by `id`. A revision must not change a block's kind or `id`.
 
-Applying a patch: `new_document = old_document[0..unchanged_prefix_len] + tail`, then apply `revised` by `id`.
+Applying a patch: `new_document = old_document[0..unchanged_prefix_len]`, apply `text_edit` to its last block, append `tail`, then apply `revised` by `id`.
 
 **Block IDs**
 

@@ -1,6 +1,7 @@
 package agency.kumi.sumi.compose
 
 import agency.kumi.sumi.ffi.Block
+import agency.kumi.sumi.ffi.CodeToken
 import agency.kumi.sumi.ffi.ParseOptions
 import agency.kumi.sumi.ffi.parse
 import androidx.compose.foundation.background
@@ -281,7 +282,7 @@ private fun SumiItemRow(item: SumiItem, theme: SumiTheme, actions: Actions) {
                     text = item.text.raw,
                     style = theme.codeTextStyle.copy(color = theme.secondaryTextColor),
                 )
-                is SumiItemKind.Code -> CodeBlock(item.text.raw, kind.language, theme, actions)
+                is SumiItemKind.Code -> CodeBlock(item.text.raw, kind.language, kind.tokens, theme, actions)
                 is SumiItemKind.Table -> TableBlock(kind, theme, if (actions.hasLinkHandler) actions::onLinkTap else null)
                 is SumiItemKind.Image -> ImageBlock(item, kind.image, theme, actions)
                 SumiItemKind.Rule -> Box(
@@ -382,7 +383,7 @@ private fun Modifier.imageModifier(image: SumiImage, actions: Actions): Modifier
 }
 
 @Composable
-private fun CodeBlock(code: String, language: String?, theme: SumiTheme, actions: Actions) {
+private fun CodeBlock(code: String, language: String?, tokens: List<CodeToken>?, theme: SumiTheme, actions: Actions) {
     val label = theme.codeTextStyle.copy(color = theme.secondaryTextColor, fontSize = theme.codeTextStyle.fontSize * 0.85f)
     Column(
         Modifier
@@ -410,7 +411,9 @@ private fun CodeBlock(code: String, language: String?, theme: SumiTheme, actions
                 )
             }
         }
-        val text = remember(code, language, theme.syntaxColors) { highlightedCode(code, language, theme.syntaxColors) }
+        // Kept across streaming updates, so that only new code is colored.
+        val highlighter = remember(language, theme.syntaxColors) { CodeHighlighter(language, theme.syntaxColors) }
+        val text = remember(highlighter, code, tokens) { highlighter.text(code, tokens) }
         BasicText(
             text = text,
             style = theme.codeTextStyle.copy(color = theme.textColor),

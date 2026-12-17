@@ -717,6 +717,12 @@ public struct Block {
      * Inline content (empty for containers, breaks and tables).
      */
     public var text: StyledText
+    /**
+     * The syntax tokens of a code block's text, when parsed with
+     * [`ParseOptions::highlight_code`]; empty for unknown languages. `None`
+     * for other blocks, or when highlighting is off.
+     */
+    public var codeTokens: [CodeToken]?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -735,12 +741,18 @@ public struct Block {
          */kind: BlockKind, 
         /**
          * Inline content (empty for containers, breaks and tables).
-         */text: StyledText) {
+         */text: StyledText, 
+        /**
+         * The syntax tokens of a code block's text, when parsed with
+         * [`ParseOptions::highlight_code`]; empty for unknown languages. `None`
+         * for other blocks, or when highlighting is off.
+         */codeTokens: [CodeToken]? = nil) {
         self.id = id
         self.depth = depth
         self.parentId = parentId
         self.kind = kind
         self.text = text
+        self.codeTokens = codeTokens
     }
 }
 
@@ -766,6 +778,9 @@ extension Block: Equatable, Hashable {
         if lhs.text != rhs.text {
             return false
         }
+        if lhs.codeTokens != rhs.codeTokens {
+            return false
+        }
         return true
     }
 
@@ -775,6 +790,7 @@ extension Block: Equatable, Hashable {
         hasher.combine(parentId)
         hasher.combine(kind)
         hasher.combine(text)
+        hasher.combine(codeTokens)
     }
 }
 
@@ -791,7 +807,8 @@ public struct FfiConverterTypeBlock: FfiConverterRustBuffer {
                 depth: FfiConverterUInt8.read(from: &buf), 
                 parentId: FfiConverterOptionUInt64.read(from: &buf), 
                 kind: FfiConverterTypeBlockKind.read(from: &buf), 
-                text: FfiConverterTypeStyledText.read(from: &buf)
+                text: FfiConverterTypeStyledText.read(from: &buf), 
+                codeTokens: FfiConverterOptionSequenceTypeCodeToken.read(from: &buf)
         )
     }
 
@@ -801,6 +818,7 @@ public struct FfiConverterTypeBlock: FfiConverterRustBuffer {
         FfiConverterOptionUInt64.write(value.parentId, into: &buf)
         FfiConverterTypeBlockKind.write(value.kind, into: &buf)
         FfiConverterTypeStyledText.write(value.text, into: &buf)
+        FfiConverterOptionSequenceTypeCodeToken.write(value.codeTokens, into: &buf)
     }
 }
 
@@ -996,6 +1014,12 @@ public struct ParseOptions {
      * written as if they were closed. Frozen blocks are not affected.
      */
     public var optimisticInline: Bool
+    /**
+     * Fill in [`Block::code_tokens`] for code blocks. While streaming, the
+     * tokens of an open code block are updated incrementally and sent in
+     * [`TextEdit::tokens`].
+     */
+    public var highlightCode: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1003,9 +1027,15 @@ public struct ParseOptions {
         /**
          * Streaming only: render unclosed inline markers in the block being
          * written as if they were closed. Frozen blocks are not affected.
-         */optimisticInline: Bool = false) {
+         */optimisticInline: Bool = false, 
+        /**
+         * Fill in [`Block::code_tokens`] for code blocks. While streaming, the
+         * tokens of an open code block are updated incrementally and sent in
+         * [`TextEdit::tokens`].
+         */highlightCode: Bool = false) {
         self.softBreak = softBreak
         self.optimisticInline = optimisticInline
+        self.highlightCode = highlightCode
     }
 }
 
@@ -1022,12 +1052,16 @@ extension ParseOptions: Equatable, Hashable {
         if lhs.optimisticInline != rhs.optimisticInline {
             return false
         }
+        if lhs.highlightCode != rhs.highlightCode {
+            return false
+        }
         return true
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(softBreak)
         hasher.combine(optimisticInline)
+        hasher.combine(highlightCode)
     }
 }
 
@@ -1041,13 +1075,15 @@ public struct FfiConverterTypeParseOptions: FfiConverterRustBuffer {
         return
             try ParseOptions(
                 softBreak: FfiConverterTypeSoftBreak.read(from: &buf), 
-                optimisticInline: FfiConverterBool.read(from: &buf)
+                optimisticInline: FfiConverterBool.read(from: &buf), 
+                highlightCode: FfiConverterBool.read(from: &buf)
         )
     }
 
     public static func write(_ value: ParseOptions, into buf: inout [UInt8]) {
         FfiConverterTypeSoftBreak.write(value.softBreak, into: &buf)
         FfiConverterBool.write(value.optimisticInline, into: &buf)
+        FfiConverterBool.write(value.highlightCode, into: &buf)
     }
 }
 
@@ -1070,21 +1106,34 @@ public func FfiConverterTypeParseOptions_lower(_ value: ParseOptions) -> RustBuf
 /**
  * An incremental update from [`StreamParser`].
  *
- * Apply with: keep the first `unchanged_prefix_len` blocks, append `tail`,
- * then replace the blocks listed in `revised` by id.
+ * Apply with: keep the first `unchanged_prefix_len` blocks, apply
+ * `text_edit` to the last kept block, append `tail`, then replace the
+ * blocks listed in `revised` by id.
  */
 public struct StreamPatch {
     public var seq: UInt64
     public var unchangedPrefixLen: UInt32
+    /**
+     * A change at the end of the last kept block's text. While a block is
+     * being written, such as an open code block, only its new text crosses
+     * the boundary instead of the whole block.
+     */
+    public var textEdit: TextEdit?
     public var tail: [Block]
     public var frozenLen: UInt32
     public var revised: [Block]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(seq: UInt64, unchangedPrefixLen: UInt32, tail: [Block], frozenLen: UInt32, revised: [Block]) {
+    public init(seq: UInt64, unchangedPrefixLen: UInt32, 
+        /**
+         * A change at the end of the last kept block's text. While a block is
+         * being written, such as an open code block, only its new text crosses
+         * the boundary instead of the whole block.
+         */textEdit: TextEdit?, tail: [Block], frozenLen: UInt32, revised: [Block]) {
         self.seq = seq
         self.unchangedPrefixLen = unchangedPrefixLen
+        self.textEdit = textEdit
         self.tail = tail
         self.frozenLen = frozenLen
         self.revised = revised
@@ -1104,6 +1153,9 @@ extension StreamPatch: Equatable, Hashable {
         if lhs.unchangedPrefixLen != rhs.unchangedPrefixLen {
             return false
         }
+        if lhs.textEdit != rhs.textEdit {
+            return false
+        }
         if lhs.tail != rhs.tail {
             return false
         }
@@ -1119,6 +1171,7 @@ extension StreamPatch: Equatable, Hashable {
     public func hash(into hasher: inout Hasher) {
         hasher.combine(seq)
         hasher.combine(unchangedPrefixLen)
+        hasher.combine(textEdit)
         hasher.combine(tail)
         hasher.combine(frozenLen)
         hasher.combine(revised)
@@ -1136,6 +1189,7 @@ public struct FfiConverterTypeStreamPatch: FfiConverterRustBuffer {
             try StreamPatch(
                 seq: FfiConverterUInt64.read(from: &buf), 
                 unchangedPrefixLen: FfiConverterUInt32.read(from: &buf), 
+                textEdit: FfiConverterOptionTypeTextEdit.read(from: &buf), 
                 tail: FfiConverterSequenceTypeBlock.read(from: &buf), 
                 frozenLen: FfiConverterUInt32.read(from: &buf), 
                 revised: FfiConverterSequenceTypeBlock.read(from: &buf)
@@ -1145,6 +1199,7 @@ public struct FfiConverterTypeStreamPatch: FfiConverterRustBuffer {
     public static func write(_ value: StreamPatch, into buf: inout [UInt8]) {
         FfiConverterUInt64.write(value.seq, into: &buf)
         FfiConverterUInt32.write(value.unchangedPrefixLen, into: &buf)
+        FfiConverterOptionTypeTextEdit.write(value.textEdit, into: &buf)
         FfiConverterSequenceTypeBlock.write(value.tail, into: &buf)
         FfiConverterUInt32.write(value.frozenLen, into: &buf)
         FfiConverterSequenceTypeBlock.write(value.revised, into: &buf)
@@ -1302,6 +1357,138 @@ public func FfiConverterTypeTableRow_lift(_ buf: RustBuffer) throws -> TableRow 
 #endif
 public func FfiConverterTypeTableRow_lower(_ value: TableRow) -> RustBuffer {
     return FfiConverterTypeTableRow.lower(value)
+}
+
+
+/**
+ * A change at the end of a block's text. The block's id, depth, parent and
+ * kind stay the same.
+ *
+ * To apply: remove the last `remove_utf16` UTF-16 code units of
+ * `text.raw`, append `insert`, set `text.spans` to `spans`, and apply
+ * `tokens` to `code_tokens`.
+ */
+public struct TextEdit {
+    /**
+     * The id of the edited block, the last block the patch keeps.
+     */
+    public var blockId: UInt64
+    /**
+     * UTF-16 code units removed from the end of the text, usually 0.
+     */
+    public var removeUtf16: UInt32
+    /**
+     * Text appended after the removal.
+     */
+    public var insert: String
+    /**
+     * All spans of the new text. Empty for code blocks.
+     */
+    public var spans: [TextSpan]
+    /**
+     * New syntax tokens of a highlighted code block.
+     */
+    public var tokens: TokenEdit?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The id of the edited block, the last block the patch keeps.
+         */blockId: UInt64, 
+        /**
+         * UTF-16 code units removed from the end of the text, usually 0.
+         */removeUtf16: UInt32, 
+        /**
+         * Text appended after the removal.
+         */insert: String, 
+        /**
+         * All spans of the new text. Empty for code blocks.
+         */spans: [TextSpan], 
+        /**
+         * New syntax tokens of a highlighted code block.
+         */tokens: TokenEdit?) {
+        self.blockId = blockId
+        self.removeUtf16 = removeUtf16
+        self.insert = insert
+        self.spans = spans
+        self.tokens = tokens
+    }
+}
+
+#if compiler(>=6)
+extension TextEdit: Sendable {}
+#endif
+
+
+extension TextEdit: Equatable, Hashable {
+    public static func ==(lhs: TextEdit, rhs: TextEdit) -> Bool {
+        if lhs.blockId != rhs.blockId {
+            return false
+        }
+        if lhs.removeUtf16 != rhs.removeUtf16 {
+            return false
+        }
+        if lhs.insert != rhs.insert {
+            return false
+        }
+        if lhs.spans != rhs.spans {
+            return false
+        }
+        if lhs.tokens != rhs.tokens {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(blockId)
+        hasher.combine(removeUtf16)
+        hasher.combine(insert)
+        hasher.combine(spans)
+        hasher.combine(tokens)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTextEdit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TextEdit {
+        return
+            try TextEdit(
+                blockId: FfiConverterUInt64.read(from: &buf), 
+                removeUtf16: FfiConverterUInt32.read(from: &buf), 
+                insert: FfiConverterString.read(from: &buf), 
+                spans: FfiConverterSequenceTypeTextSpan.read(from: &buf), 
+                tokens: FfiConverterOptionTypeTokenEdit.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TextEdit, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.blockId, into: &buf)
+        FfiConverterUInt32.write(value.removeUtf16, into: &buf)
+        FfiConverterString.write(value.insert, into: &buf)
+        FfiConverterSequenceTypeTextSpan.write(value.spans, into: &buf)
+        FfiConverterOptionTypeTokenEdit.write(value.tokens, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTextEdit_lift(_ buf: RustBuffer) throws -> TextEdit {
+    return try FfiConverterTypeTextEdit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTextEdit_lower(_ value: TextEdit) -> RustBuffer {
+    return FfiConverterTypeTextEdit.lower(value)
 }
 
 
@@ -1464,6 +1651,81 @@ public func FfiConverterTypeTocEntry_lift(_ buf: RustBuffer) throws -> TocEntry 
 #endif
 public func FfiConverterTypeTocEntry_lower(_ value: TocEntry) -> RustBuffer {
     return FfiConverterTypeTocEntry.lower(value)
+}
+
+
+/**
+ * New syntax tokens for the end of a code block: drop the tokens that start
+ * at or after `from_utf16` and append `tokens`. No token spans
+ * `from_utf16`, so the tokens before it stay valid.
+ */
+public struct TokenEdit {
+    public var fromUtf16: UInt32
+    public var tokens: [CodeToken]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fromUtf16: UInt32, tokens: [CodeToken]) {
+        self.fromUtf16 = fromUtf16
+        self.tokens = tokens
+    }
+}
+
+#if compiler(>=6)
+extension TokenEdit: Sendable {}
+#endif
+
+
+extension TokenEdit: Equatable, Hashable {
+    public static func ==(lhs: TokenEdit, rhs: TokenEdit) -> Bool {
+        if lhs.fromUtf16 != rhs.fromUtf16 {
+            return false
+        }
+        if lhs.tokens != rhs.tokens {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(fromUtf16)
+        hasher.combine(tokens)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTokenEdit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TokenEdit {
+        return
+            try TokenEdit(
+                fromUtf16: FfiConverterUInt32.read(from: &buf), 
+                tokens: FfiConverterSequenceTypeCodeToken.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TokenEdit, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.fromUtf16, into: &buf)
+        FfiConverterSequenceTypeCodeToken.write(value.tokens, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenEdit_lift(_ buf: RustBuffer) throws -> TokenEdit {
+    return try FfiConverterTypeTokenEdit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenEdit_lower(_ value: TokenEdit) -> RustBuffer {
+    return FfiConverterTypeTokenEdit.lower(value)
 }
 
 // Note that we don't yet support `indirect` for enums.
@@ -2246,6 +2508,78 @@ fileprivate struct FfiConverterOptionTypeParseOptions: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeParseOptions.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTextEdit: FfiConverterRustBuffer {
+    typealias SwiftType = TextEdit?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTextEdit.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTextEdit.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTokenEdit: FfiConverterRustBuffer {
+    typealias SwiftType = TokenEdit?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTokenEdit.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTokenEdit.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeCodeToken: FfiConverterRustBuffer {
+    typealias SwiftType = [CodeToken]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCodeToken.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCodeToken.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
