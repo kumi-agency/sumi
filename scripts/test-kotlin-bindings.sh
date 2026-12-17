@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Compiles the generated Kotlin bindings together with a smoke test and runs
-# it on the JVM against the host build of libsumi_ffi, through JNA.
+# Compiles the hand-written Kotlin bindings (android/sumi-compose, package
+# agency.kumi.sumi.ffi) together with a smoke test and runs it on the JVM
+# against the host build of libsumi_ffi, through JNI. The library is built
+# like the Android one: with the `jni` feature and without UniFFI. The test
+# also decodes the golden files in crates/sumi-ffi/tests/golden.
 #
-# Needs a JDK (17+). Set KOTLINC and JNA_JAR to use local copies; otherwise
-# pinned releases are downloaded into build/tools and checked by SHA-256.
+# Needs a JDK (17+). Set KOTLINC to use a local compiler; otherwise a pinned
+# release is downloaded into build/tools and checked by SHA-256.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,8 +16,6 @@ mkdir -p "$tools"
 
 kotlin_version="2.1.0"
 kotlin_sha256="b6698d5728ad8f9edcdd01617d638073191d8a03139cc538a391b4e3759ad297"
-jna_version="5.14.0"
-jna_sha256="34ed1e1f27fa896bca50dbc4e99cf3732967cec387a7a0d5e3486c09673fe8c6"
 
 fetch() { # url dest sha256
   if [ ! -f "$2" ]; then
@@ -30,19 +31,18 @@ if [ -z "${KOTLINC:-}" ]; then
   [ -d "$tools/kotlinc" ] || unzip -q "$tools/kotlin-compiler.zip" -d "$tools"
   KOTLINC="$tools/kotlinc/bin/kotlinc"
 fi
-if [ -z "${JNA_JAR:-}" ]; then
-  fetch "https://repo1.maven.org/maven2/net/java/dev/jna/jna/$jna_version/jna-$jna_version.jar" \
-    "$tools/jna.jar" "$jna_sha256"
-  JNA_JAR="$tools/jna.jar"
-fi
 stdlib="$(dirname "$KOTLINC")/../lib/kotlin-stdlib.jar"
 
-"$root/scripts/generate-bindings.sh" "$root/build/bindings"
+# A separate target directory, so that this build does not replace the
+# default-feature (UniFFI) library that generate-bindings.sh reads.
+cargo build --release -p sumi-ffi --no-default-features --features jni,highlight \
+  --target-dir "$root/target/jni"
 
 "$KOTLINC" -nowarn \
-  "$root/build/bindings/agency/kumi/sumi/ffi/sumi_ffi.kt" \
+  "$root"/android/sumi-compose/src/main/kotlin/agency/kumi/sumi/ffi/*.kt \
   "$root/bindings-tests/kotlin/Smoke.kt" \
-  -cp "$JNA_JAR" -d "$root/build/kotlin-smoke.jar"
+  "$root/bindings-tests/kotlin/Golden.kt" \
+  -d "$root/build/kotlin-smoke.jar"
 
-java -Djna.library.path="$root/target/release" \
-  -cp "$root/build/kotlin-smoke.jar:$JNA_JAR:$stdlib" SmokeKt
+java -Djava.library.path="$root/target/jni/release" \
+  -cp "$root/build/kotlin-smoke.jar:$stdlib" SmokeKt "$root/crates/sumi-ffi/tests/golden"

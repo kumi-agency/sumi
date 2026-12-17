@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Builds sumi-ffi for the host and generates the Kotlin and Swift bindings.
+# Builds sumi-ffi for the host and generates the UniFFI bindings: Swift, which
+# the Apple packages use (checked in as apple/Sources/SumiFFI/SumiFFI.swift),
+# and Kotlin, which nothing in the repository uses any more (Android has
+# hand-written JNI bindings, and scripts/bench-kotlin-bindings.sh generates
+# its own copy as the JNA baseline).
 #
 # Usage: scripts/generate-bindings.sh [out-dir]   (default: build/bindings)
 # Runs on Linux and macOS; no Apple or Android toolchain is needed.

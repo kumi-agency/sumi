@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Measures how much syntax highlighting adds to libsumi_ffi, per Android ABI,
-# and prints a Markdown table (also appended to the GitHub job summary).
+# Measures libsumi_ffi as built for Android, per ABI, and prints a Markdown
+# table (also appended to the GitHub job summary): how much syntax
+# highlighting adds, and how the JNI build compares with the UniFFI build
+# (the one Apple uses, and the one Android used before the JNI bindings).
 #
 # Builds stripped release libraries with cargo-ndk, like build-android.sh,
-# for three feature sets: no highlighting, a few common languages, and every
-# language (the default). Without ANDROID_NDK_HOME and cargo-ndk it
-# measures the host library instead.
+# for these feature sets: JNI with no highlighting, a few common languages,
+# and every language (the Android default); and UniFFI with every language.
+# Fails if the default arm64-v8a library reaches 1 MB (1,000,000 bytes).
+# Without ANDROID_NDK_HOME and cargo-ndk it measures the host library
+# instead, and checks no limit.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,11 +17,14 @@ cd "$root"
 out="$root/build/size"
 rm -rf "$out"
 
+jni="--no-default-features --features jni"
 configs=(
-  "none|--no-default-features"
-  "rust,swift,kotlin,javascript,python,shell,json|--no-default-features --features sumi-highlight/rust,sumi-highlight/swift,sumi-highlight/kotlin,sumi-highlight/javascript,sumi-highlight/python,sumi-highlight/shell,sumi-highlight/json"
-  "all (default)|"
+  "none|$jni"
+  "rust,swift,kotlin,javascript,python,shell,json|$jni,sumi-highlight/rust,sumi-highlight/swift,sumi-highlight/kotlin,sumi-highlight/javascript,sumi-highlight/python,sumi-highlight/shell,sumi-highlight/json"
+  "all (default)|$jni,highlight"
+  "all, UniFFI instead of JNI|"
 )
+limit=1000000
 abis=(arm64-v8a armeabi-v7a x86_64 x86)
 
 size_of() { wc -c <"$1" | tr -d ' '; }
@@ -52,7 +59,7 @@ else
 fi
 
 {
-  echo "### libsumi_ffi size by highlighting languages"
+  echo "### libsumi_ffi size (JNI build) by highlighting languages"
   echo
   header="| Languages |"
   rule="| :--- |"
@@ -63,13 +70,28 @@ fi
     row="| ${configs[$i]%%|*} |"
     for t in "${targets[@]}"; do
       size=${sizes["$i,$t"]}
-      base=${sizes["0,$t"]}
+      # Highlighting is compared with no highlighting; UniFFI with JNI.
+      if [ "$i" = 3 ]; then base=${sizes["2,$t"]}; else base=${sizes["0,$t"]}; fi
       if [ "$i" = 0 ]; then
         row+=" $(( size / 1024 )) KiB |"
       else
-        row+=" $(( size / 1024 )) KiB (+$(( (size - base) / 1024 )) KiB) |"
+        delta=$(( size - base ))
+        sign="+"
+        if [ "$delta" -lt 0 ]; then sign="-"; delta=$(( -delta )); fi
+        row+=" $(( size / 1024 )) KiB ($sign$(( delta / 1024 )) KiB) |"
       fi
     done
     echo "$row"
   done
+  echo
+  echo "The last row is relative to the JNI build with every language."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+if [ -n "${sizes["2,arm64-v8a"]:-}" ]; then
+  size=${sizes["2,arm64-v8a"]}
+  if [ "$size" -ge "$limit" ]; then
+    echo "arm64-v8a libsumi_ffi.so is $size bytes, over the $limit byte limit" >&2
+    exit 1
+  fi
+  echo "arm64-v8a libsumi_ffi.so: $size bytes, under the $limit byte limit"
+fi

@@ -1,6 +1,6 @@
 //! Per-push cost of streaming across the UniFFI boundary: parsing, syntax
 //! highlighting, and writing and reading the patch in UniFFI's wire format,
-//! which is what Swift and Kotlin receive.
+//! which is what Swift receives.
 //!
 //! ```sh
 //! cargo run --release -p sumi-ffi --example stream_bench

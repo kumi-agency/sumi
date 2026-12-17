@@ -1,6 +1,7 @@
-// Smoke test for the generated Kotlin bindings, run on the JVM with JNA.
-// See scripts/test-kotlin-bindings.sh.
+// Smoke test for the hand-written Kotlin bindings, run on the JVM through JNI
+// against the host build of libsumi_ffi. See scripts/test-kotlin-bindings.sh.
 import agency.kumi.sumi.ffi.Block
+import agency.kumi.sumi.ffi.CodeTokenKind
 import agency.kumi.sumi.ffi.BlockKind
 import agency.kumi.sumi.ffi.ParseOptions
 import agency.kumi.sumi.ffi.SoftBreak
@@ -8,6 +9,8 @@ import agency.kumi.sumi.ffi.SpanStyle
 import agency.kumi.sumi.ffi.StreamParser
 import agency.kumi.sumi.ffi.StyledText
 import agency.kumi.sumi.ffi.SumiException
+import agency.kumi.sumi.ffi.highlightCode
+import agency.kumi.sumi.ffi.highlightLanguages
 import agency.kumi.sumi.ffi.parse
 import agency.kumi.sumi.ffi.setTaskChecked
 
@@ -15,7 +18,9 @@ fun check(condition: Boolean, message: String) {
     if (!condition) throw AssertionError(message)
 }
 
-fun main() {
+fun main(args: Array<String>) {
+    checkGolden(java.io.File(args[0]))
+
     val source = "# 标题 👩‍💻\n\nSome **bold [link](https://example.com)** text.\n\n- [x] done\n- [ ] todo\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n"
 
     val doc = parse(source)
@@ -59,6 +64,8 @@ fun main() {
     apply(parser.finish())
     check(blocks == doc.blocks, "streamed blocks equal parse()")
 
+    check(parser.document().blocks == doc.blocks, "document() snapshot")
+
     try {
         parser.pushDelta("more")
         throw AssertionError("expected an error after finish")
@@ -66,6 +73,13 @@ fun main() {
         // expected
     }
     parser.close()
+    parser.close() // closing twice is harmless
+    try {
+        parser.pushDelta("more")
+        throw AssertionError("expected an error after close")
+    } catch (e: IllegalStateException) {
+        // expected
+    }
 
     // Optimistic inline markers: the open `**` renders as bold while streaming.
     val optimistic = StreamParser(ParseOptions(softBreak = SoftBreak.SPACE, optimisticInline = true))
@@ -81,5 +95,42 @@ fun main() {
     val tasks = "- [ ] 买菜\n- [x] done\n"
     val item = parse(tasks).blocks.first { it.kind is BlockKind.ListItem }
     check(setTaskChecked(tasks, item.id, true) == "- [x] 买菜\n- [x] done\n", "setTaskChecked")
+    // Highlighting, with UTF-16 offsets.
+    val tokens = highlightCode("let 名 = \"👋\";", "rust")
+    check(tokens.map { it.kind } == listOf(CodeTokenKind.KEYWORD, CodeTokenKind.STRING), "highlightCode kinds")
+    check(tokens[1].utf16Start == 8u && tokens[1].utf16End == 12u, "highlightCode offsets")
+    check("kotlin" in highlightLanguages(), "highlightLanguages")
+    check(highlightCode("x", "no-such-language").isEmpty(), "unknown language")
+
+    // A lone surrogate is replaced instead of failing.
+    check(parse("a\uD83D").blocks[0].text.raw == "a?", "lone surrogate")
+
+    // Parsers used from several threads at once, and parsers left to the
+    // cleaner instead of being closed.
+    val threads = (1..8).map { n ->
+        Thread {
+            repeat(50) {
+                val p = StreamParser(ParseOptions(softBreak = SoftBreak.SPACE, highlightCode = true))
+                // Chunks may split surrogate pairs here; the halves are replaced.
+                for (piece in source.chunked(5 + n)) p.pushDelta(piece)
+                p.finish()
+                if (it % 2 == 0) p.close()
+            }
+        }
+    }
+    threads.forEach { it.start() }
+    threads.forEach { it.join() }
+    val shared = StreamParser()
+    val pushers = (1..4).map { Thread { repeat(200) { shared.pushDelta("word ") } } }
+    pushers.forEach { it.start() }
+    pushers.forEach { it.join() }
+    shared.finish()
+    check(shared.document().blocks[0].text.raw == List(800) { "word" }.joinToString(" "), "shared parser")
+    shared.close()
+    repeat(3) {
+        System.gc()
+        Thread.sleep(50)
+    }
+
     println("Kotlin bindings OK: ${doc.blocks.size} blocks, ${lastSeq} patches")
 }

@@ -1,4 +1,6 @@
-//! UniFFI bindings for `sumi-core`.
+//! Bindings for `sumi-core`: UniFFI for Swift (the `uniffi` feature) and
+//! hand-written JNI with a flat binary format for Android (the `jni`
+//! feature, see `flat` and `jni`).
 //!
 //! Only whole values cross the boundary: a [`Document`] from [`parse`] or a
 //! [`StreamPatch`] from [`StreamParser`]. There are no per-node callbacks.
@@ -10,15 +12,23 @@
 //! computed here, incrementally, so that the renderer neither sends the code
 //! back for highlighting nor lexes it again.
 
-#![forbid(unsafe_code)]
+// Only the `jni` module, built for Android, may use `unsafe`.
+#![cfg_attr(not(feature = "jni"), forbid(unsafe_code))]
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+#[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();
 
+#[cfg(any(feature = "jni", test))]
+mod flat;
+#[cfg(feature = "jni")]
+mod jni;
+
 /// A parsed Markdown document.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Document {
     /// All blocks in document order, containers before their children.
     pub blocks: Vec<Block>,
@@ -27,7 +37,8 @@ pub struct Document {
 }
 
 /// One block of a document.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Block {
     /// Stable id: `(start_offset << 8) | depth`.
     pub id: u64,
@@ -42,12 +53,13 @@ pub struct Block {
     /// The syntax tokens of a code block's text, when parsed with
     /// [`ParseOptions::highlight_code`]; empty for unknown languages. `None`
     /// for other blocks, or when highlighting is off.
-    #[uniffi(default = None)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub code_tokens: Option<Vec<CodeToken>>,
 }
 
 /// The kind of a block.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum BlockKind {
     /// A paragraph.
     Paragraph,
@@ -82,7 +94,8 @@ pub enum BlockKind {
 }
 
 /// Column alignment of a table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Alignment {
     None,
     Left,
@@ -91,20 +104,23 @@ pub enum Alignment {
 }
 
 /// A table body row.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TableRow {
     pub cells: Vec<StyledText>,
 }
 
 /// Plain text with styled ranges in UTF-16 code units.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct StyledText {
     pub raw: String,
     pub spans: Vec<TextSpan>,
 }
 
 /// A styled range, in UTF-16 code units.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TextSpan {
     pub utf16_start: u32,
     pub utf16_end: u32,
@@ -112,7 +128,8 @@ pub struct TextSpan {
 }
 
 /// Semantic inline style.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum SpanStyle {
     Emphasis,
     Strong,
@@ -124,7 +141,8 @@ pub enum SpanStyle {
 }
 
 /// One entry of the heading outline.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TocEntry {
     pub level: u8,
     pub text: String,
@@ -132,7 +150,8 @@ pub struct TocEntry {
 }
 
 /// How a soft line break appears in the plain text.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum SoftBreak {
     /// As a space, like a web browser.
     #[default]
@@ -142,17 +161,18 @@ pub enum SoftBreak {
 }
 
 /// Parsing options.
-#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ParseOptions {
     pub soft_break: SoftBreak,
     /// Streaming only: render unclosed inline markers in the block being
     /// written as if they were closed. Frozen blocks are not affected.
-    #[uniffi(default = false)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub optimistic_inline: bool,
     /// Fill in [`Block::code_tokens`] for code blocks. While streaming, the
     /// tokens of an open code block are updated incrementally and sent in
     /// [`TextEdit::tokens`].
-    #[uniffi(default = false)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub highlight_code: bool,
 }
 
@@ -161,7 +181,8 @@ pub struct ParseOptions {
 /// Apply with: keep the first `unchanged_prefix_len` blocks, apply
 /// `text_edit` to the last kept block, append `tail`, then replace the
 /// blocks listed in `revised` by id.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct StreamPatch {
     pub seq: u64,
     pub unchanged_prefix_len: u32,
@@ -180,7 +201,8 @@ pub struct StreamPatch {
 /// To apply: remove the last `remove_utf16` UTF-16 code units of
 /// `text.raw`, append `insert`, set `text.spans` to `spans`, and apply
 /// `tokens` to `code_tokens`.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TextEdit {
     /// The id of the edited block, the last block the patch keeps.
     pub block_id: u64,
@@ -197,14 +219,16 @@ pub struct TextEdit {
 /// New syntax tokens for the end of a code block: drop the tokens that start
 /// at or after `from_utf16` and append `tokens`. No token spans
 /// `from_utf16`, so the tokens before it stay valid.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TokenEdit {
     pub from_utf16: u32,
     pub tokens: Vec<CodeToken>,
 }
 
 /// Errors from [`StreamParser`].
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Error))]
 pub enum SumiError {
     /// The stream was already finished.
     AlreadyFinished,
@@ -221,7 +245,7 @@ impl std::fmt::Display for SumiError {
 impl std::error::Error for SumiError {}
 
 /// Parses a Markdown document.
-#[uniffi::export(default(options = None))]
+#[cfg_attr(feature = "uniffi", uniffi::export(default(options = None)))]
 pub fn parse(markdown: String, options: Option<ParseOptions>) -> Document {
     let highlight = options.as_ref().is_some_and(|o| o.highlight_code);
     let options = options.map(Into::into).unwrap_or_default();
@@ -261,13 +285,14 @@ fn code_language(b: &sumi_core::Block) -> Option<&str> {
 ///
 /// Returns the edited text, or `None` if `block_id` is not a task list item
 /// of `markdown`. Block ids do not change.
-#[uniffi::export]
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn set_task_checked(markdown: String, block_id: u64, checked: bool) -> Option<String> {
     sumi_core::set_task_checked(&markdown, block_id, checked)
 }
 
 /// What a code token is. Code between tokens is plain text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum CodeTokenKind {
     /// A reserved word, such as `fn`, `if` or `return`.
     Keyword,
@@ -292,7 +317,8 @@ pub enum CodeTokenKind {
 }
 
 /// One token of highlighted code, with UTF-16 offsets into the code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CodeToken {
     pub kind: CodeTokenKind,
     pub utf16_start: u32,
@@ -304,13 +330,13 @@ pub struct CodeToken {
 ///
 /// Returns no tokens for unknown languages, including languages left out of
 /// the build (see the `highlight` feature of this crate).
-#[uniffi::export]
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn highlight_code(code: String, language: String) -> Vec<CodeToken> {
     highlight::tokens(&code, &language)
 }
 
 /// The language names and aliases that [`highlight_code`] knows.
-#[uniffi::export]
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn highlight_languages() -> Vec<String> {
     highlight::languages()
 }
@@ -357,7 +383,7 @@ mod highlight {
 ///
 /// The parser locks internally, so it can be shared across threads; calls on
 /// one instance should still be made in order by a single producer.
-#[derive(uniffi::Object)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Object))]
 pub struct StreamParser {
     inner: Mutex<Stream>,
 }
@@ -370,42 +396,55 @@ struct Stream {
     code: HashMap<u64, sumi_highlight::IncrementalHighlighter>,
 }
 
-#[uniffi::export]
-impl StreamParser {
-    /// Creates a streaming parser.
-    #[uniffi::constructor(default(options = None))]
-    pub fn new(options: Option<ParseOptions>) -> Self {
-        let highlight = options.as_ref().is_some_and(|o| o.highlight_code);
-        let options = options.map(Into::into).unwrap_or_default();
-        Self {
-            inner: Mutex::new(Stream {
-                parser: sumi_core::StreamParser::new(options),
-                highlight,
-                code: HashMap::new(),
-            }),
+/// Writes the exported methods of [`StreamParser`], with the UniFFI export
+/// attributes when given. `uniffi::export` reads `uniffi::constructor` from
+/// its input before `cfg_attr` is expanded, so the attributes are passed in
+/// whole rather than through `cfg_attr`.
+macro_rules! stream_parser_methods {
+    ($(#[$export:meta] #[$constructor:meta])?) => {
+        $(#[$export])?
+        impl StreamParser {
+            /// Creates a streaming parser.
+            $(#[$constructor])?
+            pub fn new(options: Option<ParseOptions>) -> Self {
+                let highlight = options.as_ref().is_some_and(|o| o.highlight_code);
+                let options = options.map(Into::into).unwrap_or_default();
+                Self {
+                    inner: Mutex::new(Stream {
+                        parser: sumi_core::StreamParser::new(options),
+                        highlight,
+                        code: HashMap::new(),
+                    }),
+                }
+            }
+
+            /// Appends a chunk of Markdown and returns the resulting patch.
+            pub fn push_delta(&self, chunk: String) -> Result<StreamPatch, SumiError> {
+                let mut stream = self.lock();
+                let patch = stream.parser.push_delta(&chunk)?;
+                Ok(stream.convert(patch))
+            }
+
+            /// Ends the stream, freezing every block, and returns the final patch.
+            pub fn finish(&self) -> Result<StreamPatch, SumiError> {
+                let mut stream = self.lock();
+                let patch = stream.parser.finish()?;
+                Ok(stream.convert(patch))
+            }
+
+            /// A snapshot of the current document.
+            pub fn document(&self) -> Document {
+                let stream = self.lock();
+                document(stream.parser.document(), stream.highlight)
+            }
         }
-    }
-
-    /// Appends a chunk of Markdown and returns the resulting patch.
-    pub fn push_delta(&self, chunk: String) -> Result<StreamPatch, SumiError> {
-        let mut stream = self.lock();
-        let patch = stream.parser.push_delta(&chunk)?;
-        Ok(stream.convert(patch))
-    }
-
-    /// Ends the stream, freezing every block, and returns the final patch.
-    pub fn finish(&self) -> Result<StreamPatch, SumiError> {
-        let mut stream = self.lock();
-        let patch = stream.parser.finish()?;
-        Ok(stream.convert(patch))
-    }
-
-    /// A snapshot of the current document.
-    pub fn document(&self) -> Document {
-        let stream = self.lock();
-        document(stream.parser.document(), stream.highlight)
-    }
+    };
 }
+
+#[cfg(feature = "uniffi")]
+stream_parser_methods!(#[uniffi::export] #[uniffi::constructor(default(options = None))]);
+#[cfg(not(feature = "uniffi"))]
+stream_parser_methods!();
 
 impl StreamParser {
     fn lock(&self) -> std::sync::MutexGuard<'_, Stream> {

@@ -52,12 +52,8 @@ dependencies {
     api("androidx.compose.runtime:runtime")
     api("androidx.compose.ui:ui")
     api("androidx.compose.foundation:foundation")
-    implementation("net.java.dev.jna:jna:5.14.0@aar")
 
     testImplementation(composeBom)
-    // The plain JNA jar carries the native dispatch library for the host,
-    // so unit tests can load the Rust library built for the host.
-    testImplementation("net.java.dev.jna:jna:5.14.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test.ext:junit:1.2.1")
@@ -69,7 +65,13 @@ dependencies {
 val cargoBuildHost by tasks.registering(Exec::class) {
     description = "Builds the sumi-ffi library for the host, for unit tests."
     workingDir = repoRoot
-    commandLine("cargo", "build", "--release", "-p", "sumi-ffi")
+    // Built like the Android library (JNI, no UniFFI), in its own target
+    // directory so that it does not replace the UniFFI build of the host.
+    commandLine(
+        "cargo", "build", "--release", "-p", "sumi-ffi",
+        "--no-default-features", "--features", "jni,highlight",
+        "--target-dir", "target/jni",
+    )
 }
 
 tasks.withType<Test>().configureEach {
@@ -78,7 +80,10 @@ tasks.withType<Test>().configureEach {
         events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
-    systemProperty("jna.library.path", repoRoot.resolve("target/release").absolutePath)
+    systemProperty("java.library.path", repoRoot.resolve("target/jni/release").absolutePath)
+    // A JVM loads a native library into one class loader only, and Robolectric
+    // tests run in a class loader of their own, so each test class gets a JVM.
+    forkEvery = 1
 }
 
 publishing {

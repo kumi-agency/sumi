@@ -9,8 +9,8 @@ Sumi is built for AI chat interfaces: text that arrives in small chunks is
 parsed incrementally, settled blocks are frozen, and only the trailing blocks
 are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 
-> **Status:** early development (v0.1). The Rust core, the UniFFI bindings,
-> the Apple and Compose renderers and the demo apps are in place.
+> **Status:** early development (v0.1). The Rust core, the bindings (UniFFI
+> for Swift, JNI for Android), the Apple and Compose renderers and the demo apps are in place.
 
 ## Crates
 
@@ -18,7 +18,7 @@ are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 | :--- | :--- |
 | [`sumi-core`](crates/sumi-core) | Parser, flat IR, UTF-16 offsets, table of contents and the streaming parser. Pure Rust, no I/O. |
 | [`sumi-highlight`](crates/sumi-highlight) | Small syntax highlighter for code blocks: semantic tokens with UTF-16 offsets, one Cargo feature per language. No dependencies. |
-| [`sumi-ffi`](crates/sumi-ffi) | [UniFFI](https://mozilla.github.io/uniffi-rs/) bindings for Swift and Kotlin. |
+| [`sumi-ffi`](crates/sumi-ffi) | Bindings: [UniFFI](https://mozilla.github.io/uniffi-rs/) for Swift, hand-written JNI for Android. |
 
 ## The IR
 
@@ -82,11 +82,22 @@ unaffected.
 ## Bindings
 
 ```sh
-scripts/generate-bindings.sh        # Kotlin and Swift sources in build/bindings
-scripts/test-kotlin-bindings.sh     # compile and run a JVM smoke test
+scripts/generate-bindings.sh        # UniFFI Swift (and Kotlin) sources in build/bindings
+scripts/test-kotlin-bindings.sh     # JVM smoke test of the JNI bindings
+scripts/bench-kotlin-bindings.sh    # JNI against the former UniFFI/JNA bindings
 scripts/build-xcframework.sh        # macOS only: SumiFFIC.xcframework
-scripts/build-android.sh            # Android NDK: jniLibs + Kotlin sources
+scripts/build-android.sh            # Android NDK: jniLibs
 ```
+
+Swift uses the bindings that UniFFI generates (checked in as
+`apple/Sources/SumiFFI/SumiFFI.swift`). Android does not use UniFFI or JNA:
+`sumi-ffi` built with the `jni` feature exports JNI functions that return the
+results in a small binary format (described in `crates/sumi-ffi/src/flat.rs`,
+with golden files in `crates/sumi-ffi/tests/golden`), and the hand-written
+Kotlin in `agency.kumi.sumi.ffi` decodes them into the same public types and
+functions that UniFFI used to generate. Streaming through JNI costs about a
+tenth of what it cost through JNA, and the app no longer ships JNA's native
+library.
 
 ## Apple platforms
 

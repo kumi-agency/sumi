@@ -45,7 +45,7 @@ jobs:
           SUMI_PROPTEST_CASES: "20000"
 
   bindings:
-    name: Kotlin bindings smoke test
+    name: Kotlin bindings (smoke test and benchmark)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +55,11 @@ jobs:
           java-version: "17"
       - run: scripts/test-kotlin-bindings.sh
       - name: Checked-in Swift bindings are up to date
-        run: diff -u apple/Sources/SumiFFI/SumiFFI.swift build/bindings/SumiFFI.swift
+        run: |
+          scripts/generate-bindings.sh build/bindings
+          diff -u apple/Sources/SumiFFI/SumiFFI.swift build/bindings/SumiFFI.swift
+      - name: JNI against the former JNA bindings
+        run: scripts/bench-kotlin-bindings.sh
 
   apple:
     name: Apple packages (macOS tests, iOS build, demo)
@@ -111,8 +115,6 @@ jobs:
         # The runner image sets ANDROID_NDK_LATEST_HOME in its own environment,
         # which `${{ env }}` does not see.
         run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME" scripts/build-android.sh
-      - name: Checked-in Kotlin bindings are up to date
-        run: git diff --exit-code android/sumi-compose/src/main/kotlin/agency/kumi/sumi/ffi
       - name: Unit tests, lint, release AAR and demo app
         working-directory: android
         run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
@@ -123,3 +125,14 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64 x86; do
             unzip -l "$aar" | grep -q "jni/$abi/libsumi_ffi.so"
           done
+      - name: AAR size
+        run: |
+          aar=android/sumi-compose/build/outputs/aar/sumi-compose-release.aar
+          {
+            echo "### sumi-compose-release.aar"
+            echo
+            echo "| Entry | Bytes |"
+            echo "| :--- | ---: |"
+            echo "| Whole AAR (compressed) | $(stat -c %s "$aar") |"
+            unzip -l "$aar" | awk '$4 ~ /^(classes\.jar|jni\/)/ { printf "| %s | %s |\n", $4, $1 }'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

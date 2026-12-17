@@ -1,0 +1,6 @@
+[CodeToken(kind=KEYWORD, utf16Start=0, utf16End=3), CodeToken(kind=STRING, utf16Start=8, utf16End=12)]
+[rust, kotlin]
+- [x] 买菜
+null
+AlreadyFinished
+InternalException: boom 💥
