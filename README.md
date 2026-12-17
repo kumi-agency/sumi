@@ -9,8 +9,8 @@ Sumi is built for AI chat interfaces: text that arrives in small chunks is
 parsed incrementally, settled blocks are frozen, and only the trailing blocks
 are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 
-> **Status:** early development (v0.1). The Rust core, the bindings (UniFFI
-> for Swift, JNI for Android), the Apple and Compose renderers and the demo apps are in place.
+> **Status:** early development (v0.1). The Rust core, the bindings (a C
+> interface for Swift, JNI for Android), the Apple and Compose renderers and the demo apps are in place.
 
 ## Crates
 
@@ -18,7 +18,7 @@ are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 | :--- | :--- |
 | [`sumi-core`](crates/sumi-core) | Parser, flat IR, UTF-16 offsets, table of contents and the streaming parser. Pure Rust, no I/O. |
 | [`sumi-highlight`](crates/sumi-highlight) | Small syntax highlighter for code blocks: semantic tokens with UTF-16 offsets, one Cargo feature per language. No dependencies. |
-| [`sumi-ffi`](crates/sumi-ffi) | Bindings: [UniFFI](https://mozilla.github.io/uniffi-rs/) for Swift, hand-written JNI for Android. |
+| [`sumi-ffi`](crates/sumi-ffi) | Bindings: a C interface for Swift, JNI for Android, both with hand-written wrappers. |
 
 ## The IR
 
@@ -82,23 +82,29 @@ unaffected.
 ## Bindings
 
 ```sh
-scripts/generate-bindings.sh        # UniFFI Swift (and Kotlin) sources in build/bindings
+scripts/test-c-bindings.sh          # the C interface, with sanitizers
 scripts/test-kotlin-bindings.sh     # JVM smoke test of the JNI bindings
-scripts/bench-kotlin-bindings.sh    # JNI against the former UniFFI/JNA bindings
+scripts/bench-kotlin-bindings.sh    # streaming through the JNI bindings
+scripts/bench-swift-bindings.sh     # streaming through the Swift bindings
 scripts/build-xcframework.sh        # macOS only: SumiFFIC.xcframework
 scripts/build-android.sh            # Android NDK: jniLibs
 ```
 
-Swift uses the bindings that UniFFI generates (checked in as
-`apple/Sources/SumiFFI/SumiFFI.swift`). Android does not use UniFFI or JNA:
-`sumi-ffi` built with the `jni` feature exports JNI functions that return the
-results in a small binary format (described in `crates/sumi-ffi/src/flat.rs`,
-with golden files in `crates/sumi-ffi/tests/golden`), and the hand-written
-Kotlin in `agency.kumi.sumi.ffi` decodes them into the same public types and
-functions that UniFFI used to generate. On the host JVM a streaming push
-costs 6 to 11 times less than it did through JNA
-(`scripts/bench-kotlin-bindings.sh`), and apps no longer ship JNA's native
-library and classes.
+Both platforms receive results in the same small binary format (described in
+`crates/sumi-ffi/src/flat.rs`, with golden files in
+`crates/sumi-ffi/tests/golden`) and decode them in hand-written code into the
+same public types and functions:
+
+- Swift: `sumi-ffi` with the default `capi` feature exports the C functions
+  declared in `crates/sumi-ffi/include/sumi_ffi.h`, and
+  `apple/Sources/SumiFFI` wraps them.
+- Android: `sumi-ffi` built with the `jni` feature exports JNI functions, and
+  the Kotlin in `agency.kumi.sumi.ffi` (android/sumi-compose) wraps them.
+
+Every result is returned as one buffer that the caller frees, Rust panics are
+caught at the boundary, and a `StreamParser` can be shared across threads. To
+change the IR, change `flat.rs`, both decoders and the golden files together
+(both wrappers check the format version).
 
 ## Apple platforms
 

@@ -98,13 +98,13 @@ Applying a patch: `new_document = old_document[0..unchanged_prefix_len]`, apply 
 
 **Threading**
 
-- `StreamParser` is `Send` and locks internally to meet UniFFI's `Sync` requirement (Swift) and to be shared across threads through JNI (Android). The host serializes calls on a single instance.
+- `StreamParser` is `Send` and locks internally so that it can be shared across threads through the C interface (Swift) and JNI (Android). The host serializes calls on a single instance.
 
 ### 2.2 FFI bridge (`sumi-ffi`)
 
 | ID | Requirement | Specification |
 | :--- | :--- | :--- |
-| **FR-FFI-01** | **Coarse-grained data transfer** | Idiomatic Swift bindings are generated with Mozilla UniFFI; Android uses hand-written JNI bindings with the same Kotlin API. Only a whole `Document` or an incremental `StreamPatch` crosses the boundary; per-AST-node callbacks across the FFI are not allowed. |
+| **FR-FFI-01** | **Coarse-grained data transfer** | Swift calls a C interface and Android calls JNI; both receive results in one compact binary format and decode them in hand-written, idiomatic wrappers. Only a whole `Document` or an incremental `StreamPatch` crosses the boundary; per-AST-node callbacks across the FFI are not allowed. |
 | **FR-FFI-02** | **Async use and thread safety** | Full parsing and `StreamParser` instances can be used safely from background threads, so the main thread is never blocked. |
 | **FR-FFI-03** | **Binary channel** | The interface leaves room for a compact binary serialization channel. If FFI object allocation becomes a bottleneck in very high-frequency streaming, the implementation can switch to it without changing the public API. Android uses it: the JNI functions return a versioned little-endian format that the Kotlin side decodes. |
 
@@ -154,7 +154,7 @@ Applying a patch: `new_document = old_document[0..unchanged_prefix_len]`, apply 
 ### v0.1 — Core loop (MVP)
 
 * [ ] `sumi-core`: CommonMark + GFM flat IR, UTF-16 offsets, a basic `StreamParser`, and equivalence snapshot tests.
-* [ ] `sumi-ffi`: bindings (UniFFI for Swift, JNI for Android) and automated build scripts (XCFramework + Android `.so` / Kotlin).
+* [ ] `sumi-ffi`: bindings (C interface for Swift, JNI for Android) and automated build scripts (XCFramework + Android `.so` / Kotlin).
 * [ ] Basic rendering on all three platforms: paragraphs, headings, inline styles, links, lists, block quotes, code blocks (plain monospaced text), and thematic breaks.
 * [ ] Demo apps for iOS, macOS, and Android, including an "LLM streaming stress test" page and a "long document scrolling" page.
 

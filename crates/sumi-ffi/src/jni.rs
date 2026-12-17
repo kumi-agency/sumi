@@ -21,23 +21,12 @@ use jni::sys::{jboolean, jbyteArray, jint, jlong, JNI_TRUE};
 use jni::JNIEnv;
 
 use crate::flat;
-use crate::{ParseOptions, SoftBreak, StreamParser, SumiError};
+use crate::{ParseOptions, StreamParser, SumiError};
 
-/// Option bits, see `SumiNative.flags` in Kotlin.
-const SOFT_BREAK_NEWLINE: jint = 1;
-const OPTIMISTIC_INLINE: jint = 2;
-const HIGHLIGHT_CODE: jint = 4;
-
+/// Option bits, see `SumiNative.flags` in Kotlin and [`crate::options_from_flags`].
 fn options(flags: jint) -> Option<ParseOptions> {
-    Some(ParseOptions {
-        soft_break: if flags & SOFT_BREAK_NEWLINE != 0 {
-            SoftBreak::Newline
-        } else {
-            SoftBreak::Space
-        },
-        optimistic_inline: flags & OPTIMISTIC_INLINE != 0,
-        highlight_code: flags & HIGHLIGHT_CODE != 0,
-    })
+    // The bits are the same as an unsigned number.
+    crate::options_from_flags(flags as u32)
 }
 
 /// Reads a UTF-8 byte array. Kotlin encodes strings itself, replacing lone
@@ -53,24 +42,7 @@ fn string(env: &JNIEnv, bytes: &JByteArray) -> Option<String> {
 /// Runs `f` and returns its response as a Java byte array, turning an error
 /// or a panic into an error response.
 fn respond(env: &JNIEnv, f: impl FnOnce() -> Result<Vec<u8>, SumiError>) -> jbyteArray {
-    let buf = match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(Ok(buf)) => buf,
-        Ok(Err(e)) => {
-            let mut buf = Vec::new();
-            flat::error(&mut buf, &e);
-            buf
-        }
-        Err(payload) => {
-            let message = payload
-                .downcast_ref::<&str>()
-                .copied()
-                .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
-                .unwrap_or("panic in sumi-ffi");
-            let mut buf = Vec::new();
-            flat::panic(&mut buf, message);
-            buf
-        }
-    };
+    let buf = flat::respond(f);
     env.byte_array_from_slice(&buf)
         .map_or(ptr::null_mut(), JByteArray::into_raw)
 }

@@ -1,0 +1,161 @@
+// The public functions and the StreamParser of the Swift bindings, on top of
+// the C functions declared in crates/sumi-ffi/include/sumi_ffi.h.
+//
+// Strings go in as their own UTF-8 storage, without a copy. Every response
+// comes back as a SumiBuffer that this file decodes and then frees, so
+// nothing the Rust library allocates outlives the call that returned it.
+// The only other Rust allocation is a StreamParser's, which its deinit
+// frees.
+
+import Foundation
+import SumiFFIC
+
+/// Parses a Markdown document.
+public func parse(markdown: String, options: ParseOptions? = nil) -> Document {
+    let response = withUTF8(markdown) { sumi_parse($0, $1, flags(options)) }
+    return takeValue(response) { try $0.document() }
+}
+
+/// Sets the checkbox of the GFM task list item `blockId` in `markdown`.
+///
+/// Returns the edited text, or `nil` if `blockId` is not a task list item
+/// of `markdown`. Block ids do not change.
+public func setTaskChecked(markdown: String, blockId: UInt64, checked: Bool) -> String? {
+    let response = withUTF8(markdown) { sumi_set_task_checked($0, $1, blockId, checked) }
+    return takeValue(response) { try $0.optional { try $0.string() } }
+}
+
+/// Splits code into semantic tokens for syntax highlighting. `language` is
+/// a code block's info string, such as `rust` or `ts`.
+///
+/// Returns no tokens for unknown languages, including languages left out of
+/// the build (see the `highlight` feature of the sumi-ffi crate).
+public func highlightCode(code: String, language: String) -> [CodeToken] {
+    let response = withUTF8(code) { code, codeLen in
+        withUTF8(language) { sumi_highlight_code(code, codeLen, $0, $1) }
+    }
+    return takeValue(response) { try $0.codeTokens() }
+}
+
+/// The language names and aliases that ``highlightCode(code:language:)``
+/// knows.
+public func highlightLanguages() -> [String] {
+    takeValue(sumi_highlight_languages()) { try $0.strings() }
+}
+
+/// Incremental parser for streaming Markdown, such as LLM output.
+///
+/// The parser locks internally, so it can be shared across threads; calls on
+/// one instance should still be made in order by a single producer.
+public protocol StreamParserProtocol: AnyObject, Sendable {
+    /// A snapshot of the current document.
+    func document() -> Document
+
+    /// Ends the stream, freezing every block, and returns the final patch.
+    func finish() throws -> StreamPatch
+
+    /// Appends a chunk of Markdown and returns the resulting patch.
+    func pushDelta(chunk: String) throws -> StreamPatch
+}
+
+/// Incremental parser for streaming Markdown, such as LLM output.
+///
+/// The parser locks internally, so it can be shared across threads; calls on
+/// one instance should still be made in order by a single producer.
+///
+/// The Rust parser is freed when this object is deinitialized. A method call
+/// keeps the object alive until it returns, so the parser is never freed
+/// while a call on another thread is using it.
+open class StreamParser: StreamParserProtocol, @unchecked Sendable {
+    // `@unchecked`: the Rust parser behind the pointer locks internally.
+    private let parser: OpaquePointer
+
+    /// Creates a streaming parser.
+    public init(options: ParseOptions? = nil) {
+        checkFormatVersion()
+        guard let parser = sumi_parser_new(flags(options)) else {
+            fatalError("sumi-ffi: could not create a StreamParser")
+        }
+        self.parser = parser
+    }
+
+    deinit {
+        sumi_parser_free(parser)
+    }
+
+    /// A snapshot of the current document.
+    open func document() -> Document {
+        takeValue(sumi_parser_document(parser)) { try $0.document() }
+    }
+
+    /// Ends the stream, freezing every block, and returns the final patch.
+    open func finish() throws -> StreamPatch {
+        try takeResponse(sumi_parser_finish(parser)) { try $0.streamPatch() }
+    }
+
+    /// Appends a chunk of Markdown and returns the resulting patch.
+    open func pushDelta(chunk: String) throws -> StreamPatch {
+        let parser = self.parser
+        let response = withUTF8(chunk) { sumi_parser_push(parser, $0, $1) }
+        return try takeResponse(response) { try $0.streamPatch() }
+    }
+}
+
+// MARK: Calling the C functions
+
+/// Whether the library writes the format that this decoder reads, and that
+/// the header declares; checked once, so that a stale
+/// SumiFFIC.xcframework fails clearly.
+let formatVersionMatches: Bool =
+    sumi_format_version() == FlatDecoder.formatVersion
+    && Int(SUMI_FORMAT_VERSION) == Int(FlatDecoder.formatVersion)
+
+private func checkFormatVersion() {
+    if !formatVersionMatches {
+        fatalError(
+            "sumi-ffi: libsumi_ffi writes format \(sumi_format_version()) but the Swift bindings read "
+                + "format \(FlatDecoder.formatVersion); rebuild SumiFFIC.xcframework"
+        )
+    }
+}
+
+/// The option bits of the C functions.
+private func flags(_ options: ParseOptions?) -> UInt32 {
+    guard let options else { return 0 }
+    var flags: UInt32 = 0
+    if options.softBreak == .newline { flags |= UInt32(SUMI_SOFT_BREAK_NEWLINE) }
+    if options.optimisticInline { flags |= UInt32(SUMI_OPTIMISTIC_INLINE) }
+    if options.highlightCode { flags |= UInt32(SUMI_HIGHLIGHT_CODE) }
+    return flags
+}
+
+/// Calls `body` with the UTF-8 bytes of `string` and their count. The
+/// pointer is valid only during the call.
+@inline(__always)
+private func withUTF8<R>(_ string: String, _ body: (UnsafePointer<UInt8>?, Int) -> R) -> R {
+    var string = string
+    // Native Swift strings are already UTF-8, so this copies nothing; a
+    // bridged NSString is converted first.
+    return string.withUTF8 { body($0.baseAddress, $0.count) }
+}
+
+/// Decodes a response with `read` and frees it. Throws ``SumiError`` or
+/// ``SumiInternalError``.
+@inline(__always)
+func takeResponse<T>(_ response: SumiBuffer, _ read: (inout FlatDecoder) throws -> T) throws -> T {
+    defer { sumi_buffer_free(response) }
+    checkFormatVersion()
+    return try FlatDecoder.decode(UnsafeRawBufferPointer(start: response.data, count: response.len), read)
+}
+
+/// Decodes a response of a function that does not throw, and frees it. A
+/// panic in the library, or a response that cannot be decoded, stops the
+/// program, as it did with the UniFFI bindings.
+@inline(__always)
+func takeValue<T>(_ response: SumiBuffer, _ read: (inout FlatDecoder) throws -> T) -> T {
+    do {
+        return try takeResponse(response, read)
+    } catch {
+        fatalError("sumi-ffi: \(error)")
+    }
+}

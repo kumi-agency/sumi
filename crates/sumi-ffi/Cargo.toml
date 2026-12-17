@@ -1,6 +1,6 @@
 [package]
 name = "sumi-ffi"
-description = "Bindings for sumi-core: UniFFI for Swift, hand-written JNI for Android."
+description = "Bindings for sumi-core: C exports for Swift, JNI exports for Android."
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -12,29 +12,24 @@ authors.workspace = true
 crate-type = ["lib", "cdylib", "staticlib"]
 name = "sumi_ffi"
 
-[[bin]]
-name = "uniffi-bindgen"
-path = "src/bin/uniffi-bindgen.rs"
-required-features = ["bindgen"]
-
 [[example]]
 name = "stream_bench"
-required-features = ["uniffi"]
+required-features = ["capi"]
 
 [features]
-default = ["uniffi", "highlight"]
-# UniFFI scaffolding, used by the Swift bindings for Apple platforms.
-uniffi = ["dep:uniffi"]
+default = ["capi", "highlight"]
+# C exports (include/sumi_ffi.h) for the hand-written Swift bindings on Apple
+# platforms.
+capi = []
 # JNI exports for the hand-written Kotlin bindings on Android. Android builds
-# use `--no-default-features --features jni,highlight`, without UniFFI.
+# use `--no-default-features --features jni,highlight`, without the C exports.
 jni = ["dep:jni"]
-bindgen = ["uniffi", "uniffi/cli"]
 # Syntax highlighting for every language. To keep only some languages, build
 # with `--no-default-features --features sumi-highlight/rust,sumi-highlight/swift`.
 highlight = ["sumi-highlight/all"]
 
 # The workspace lints, except that `unsafe_code` is denied rather than
-# forbidden, so that the JNI module alone can allow it.
+# forbidden, so that the C and JNI modules alone can allow it.
 [lints.rust]
 unsafe_code = "deny"
 
@@ -46,5 +41,4 @@ print_stdout = "warn"
 [dependencies]
 sumi-core = { workspace = true }
 sumi-highlight = { workspace = true }
-uniffi = { workspace = true, optional = true }
 jni = { version = "0.21", default-features = false, optional = true }

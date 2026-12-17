@@ -1,0 +1,6 @@
+// The C module that the Swift bindings import, shipped in the headers of
+// SumiFFIC.xcframework.
+module SumiFFIC {
+    header "sumi_ffi.h"
+    export *
+}

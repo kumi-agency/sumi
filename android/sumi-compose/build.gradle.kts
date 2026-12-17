@@ -65,8 +65,8 @@ dependencies {
 val cargoBuildHost by tasks.registering(Exec::class) {
     description = "Builds the sumi-ffi library for the host, for unit tests."
     workingDir = repoRoot
-    // Built like the Android library (JNI, no UniFFI), in its own target
-    // directory so that it does not replace the UniFFI build of the host.
+    // Built like the Android library (JNI, no C exports), in its own target
+    // directory so that it does not replace the default build of the host.
     commandLine(
         "cargo", "build", "--release", "-p", "sumi-ffi",
         "--no-default-features", "--features", "jni,highlight",

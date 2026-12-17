@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds libsumi_ffi.so for the Android ABIs, with the JNI exports that the
 # hand-written Kotlin bindings in android/sumi-compose call, and without
-# UniFFI.
+# the C exports that Apple uses.
 #
 # Requires the Android NDK (ANDROID_NDK_HOME), cargo-ndk
 # (`cargo install cargo-ndk`) and these Rust targets:

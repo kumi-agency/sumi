@@ -1,6 +1,7 @@
-//! The flat binary format of the Android bindings.
+//! The flat binary format of the bindings: the JNI exports for Android
+//! (`jni`) and the C exports for Apple platforms (`capi`).
 //!
-//! Every JNI call that returns data returns one byte array:
+//! Every call that returns data returns one byte buffer:
 //!
 //! ```text
 //! response := version:u8 status:u8 body
@@ -20,17 +21,18 @@
 //! enum          tag:u8 (see the `tag` constants), then the variant's fields
 //! ```
 //!
-//! The Kotlin decoder is `android/sumi-compose/.../ffi/FlatDecoder.kt`. Any
-//! change here must bump [`FORMAT_VERSION`] and update the decoder and the
-//! golden files in `tests/golden`, which both sides test against.
+//! The decoders are `android/sumi-compose/.../ffi/FlatDecoder.kt` and
+//! `apple/Sources/SumiFFI/FlatDecoder.swift`. Any change here must bump
+//! [`FORMAT_VERSION`] and update both decoders and the golden files in
+//! `tests/golden`, which all three sides test against.
 
 use crate::{
     Alignment, Block, BlockKind, CodeToken, CodeTokenKind, Document, SpanStyle, StreamPatch,
     StyledText, SumiError, TextEdit, TextSpan, TocEntry, TokenEdit,
 };
 
-/// The format version, the first byte of every response. The Kotlin side
-/// refuses responses of any other version.
+/// The format version, the first byte of every response. The Kotlin and
+/// Swift sides refuse responses of any other version.
 pub(crate) const FORMAT_VERSION: u8 = 1;
 
 const STATUS_OK: u8 = 0;
@@ -131,8 +133,9 @@ impl<T: Flat> Flat for Vec<T> {
     }
 }
 
-/// A length or count as u32. Strings and lists over 4 GiB cannot occur:
-/// they come from a Kotlin string, whose length is an `Int`.
+/// A length or count as u32. Strings and lists over 4 GiB do not occur in
+/// practice: they would come from a Markdown text of over 4 GiB. If one
+/// did, the panic would be caught and reported as a panic response.
 fn len(n: usize) -> u32 {
     u32::try_from(n).expect("length fits in u32")
 }
@@ -329,6 +332,29 @@ impl Flat for TokenEdit {
     fn write(&self, buf: &mut Vec<u8>) {
         self.from_utf16.write(buf);
         self.tokens.write(buf);
+    }
+}
+
+/// Runs `f` and returns its response, turning an error or a panic into an
+/// error response, so that no panic unwinds into the caller.
+pub(crate) fn respond(f: impl FnOnce() -> Result<Vec<u8>, SumiError>) -> Vec<u8> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(Ok(buf)) => buf,
+        Ok(Err(e)) => {
+            let mut buf = Vec::new();
+            error(&mut buf, &e);
+            buf
+        }
+        Err(payload) => {
+            let message = payload
+                .downcast_ref::<&str>()
+                .copied()
+                .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+                .unwrap_or("panic in sumi-ffi");
+            let mut buf = Vec::new();
+            panic(&mut buf, message);
+            buf
+        }
     }
 }
 

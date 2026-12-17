@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Measures libsumi_ffi as built for Android, per ABI, and prints a Markdown
 # table (also appended to the GitHub job summary): how much syntax
-# highlighting adds, and how the JNI build compares with the UniFFI build
-# (the one Apple uses, and the one Android used before the JNI bindings).
+# highlighting adds.
 #
 # Builds stripped release libraries with cargo-ndk, like build-android.sh,
 # for these feature sets: JNI with no highlighting, a few common languages,
-# and every language (the Android default); and UniFFI with every language.
+# and every language (the Android default).
 # Fails if the default arm64-v8a library reaches 1 MB (1,000,000 bytes).
 # Without ANDROID_NDK_HOME and cargo-ndk it measures the host library
 # instead, and checks no limit.
@@ -22,7 +21,6 @@ configs=(
   "none|$jni"
   "rust,swift,kotlin,javascript,python,shell,json|$jni,sumi-highlight/rust,sumi-highlight/swift,sumi-highlight/kotlin,sumi-highlight/javascript,sumi-highlight/python,sumi-highlight/shell,sumi-highlight/json"
   "all (default)|$jni,highlight"
-  "all, UniFFI instead of JNI|"
 )
 limit=1000000
 abis=(arm64-v8a armeabi-v7a x86_64 x86)
@@ -70,8 +68,8 @@ fi
     row="| ${configs[$i]%%|*} |"
     for t in "${targets[@]}"; do
       size=${sizes["$i,$t"]}
-      # Highlighting is compared with no highlighting; UniFFI with JNI.
-      if [ "$i" = 3 ]; then base=${sizes["2,$t"]}; else base=${sizes["0,$t"]}; fi
+      # Each row is compared with no highlighting.
+      base=${sizes["0,$t"]}
       if [ "$i" = 0 ]; then
         row+=" $(( size / 1024 )) KiB |"
       else
@@ -83,8 +81,6 @@ fi
     done
     echo "$row"
   done
-  echo
-  echo "The last row is relative to the JNI build with every language."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 if [ -n "${sizes["2,arm64-v8a"]:-}" ]; then

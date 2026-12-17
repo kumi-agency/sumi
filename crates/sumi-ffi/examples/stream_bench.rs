@@ -1,17 +1,17 @@
-//! Per-push cost of streaming across the UniFFI boundary: parsing, syntax
-//! highlighting, and writing and reading the patch in UniFFI's wire format,
-//! which is what Swift receives.
+//! Per-push cost of streaming through the C exports that Swift calls:
+//! parsing, syntax highlighting and encoding the patch in the flat format,
+//! and the number of bytes that cross the boundary. Decoding on the Swift
+//! side is not included; `scripts/bench-swift-bindings.sh` measures that.
 //!
 //! ```sh
 //! cargo run --release -p sumi-ffi --example stream_bench
 //! ```
 
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, unsafe_code)]
 
 use std::time::{Duration, Instant};
 
-use sumi_ffi::{ParseOptions, StreamParser, StreamPatch, UniFfiTag};
-use uniffi::{Lift, Lower};
+use sumi_ffi::capi::{sumi_buffer_free, sumi_parser_free, sumi_parser_new, sumi_parser_push};
 
 fn sample(target: usize) -> String {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../sumi-core/tests/fixtures");
@@ -50,25 +50,28 @@ fn chunks(doc: &str, size: usize) -> Vec<&str> {
 /// mean number of bytes that cross the boundary per push, best of 7 runs.
 fn run(doc: &str, size: usize) -> (f64, f64, f64, usize) {
     let cs = chunks(doc, size);
-    let options = ParseOptions {
-        optimistic_inline: true,
-        highlight_code: true,
-        ..ParseOptions::default()
-    };
+    // Optimistic inline markers and code highlighting, as in SumiStream.
+    let flags = 2 | 4;
     let mut best = (Duration::MAX, 0, Duration::ZERO);
     for _ in 0..7 {
-        let parser = StreamParser::new(Some(options.clone()));
+        let parser = sumi_parser_new(flags);
         let (mut bytes, mut worst) = (0, Duration::ZERO);
         let start = Instant::now();
         for c in &cs {
             let t = Instant::now();
-            let patch = parser.push_delta((*c).to_owned()).unwrap();
-            let buf = <StreamPatch as Lower<UniFfiTag>>::lower(patch);
-            bytes += buf.len();
-            std::hint::black_box(<StreamPatch as Lift<UniFfiTag>>::try_lift(buf).unwrap());
+            // SAFETY: a live parser, a valid string, and the response is
+            // freed once.
+            unsafe {
+                let response = sumi_parser_push(parser, c.as_ptr(), c.len());
+                assert_eq!(response.as_slice()[1], 0, "push failed");
+                bytes += response.len;
+                sumi_buffer_free(response);
+            }
             worst = worst.max(t.elapsed());
         }
         let elapsed = start.elapsed();
+        // SAFETY: no call on the parser is running.
+        unsafe { sumi_parser_free(parser) };
         if elapsed < best.0 {
             best = (elapsed, bytes, worst);
         }

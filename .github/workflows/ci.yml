@@ -45,7 +45,7 @@ jobs:
           SUMI_PROPTEST_CASES: "20000"
 
   bindings:
-    name: Kotlin bindings (smoke test and benchmark)
+    name: C and Kotlin bindings (smoke tests and benchmark)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,12 +53,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: C interface with sanitizers
+        run: scripts/test-c-bindings.sh
       - run: scripts/test-kotlin-bindings.sh
-      - name: Checked-in Swift bindings are up to date
-        run: |
-          scripts/generate-bindings.sh build/bindings
-          diff -u apple/Sources/SumiFFI/SumiFFI.swift build/bindings/SumiFFI.swift
-      - name: JNI against the former JNA bindings
+      - name: Kotlin bindings benchmark
         run: scripts/bench-kotlin-bindings.sh
 
   apple:
@@ -67,12 +65,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-darwin x86_64-apple-darwin
+      - name: C interface with sanitizers
+        run: scripts/test-c-bindings.sh
       - name: Build SumiFFIC.xcframework
         run: scripts/build-xcframework.sh
-      - name: Generated Swift bindings are up to date
-        run: git diff --exit-code apple/Sources/SumiFFI
       - run: swift build
       - run: swift test
+      - name: Swift bindings benchmark
+        run: scripts/bench-swift-bindings.sh
       - name: Build for the iOS simulator
         run: xcodebuild build -scheme Sumi-Package -destination 'generic/platform=iOS Simulator' -quiet
       - name: Build the demo app for iOS and macOS

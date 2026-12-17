@@ -1,8 +1,0 @@
-[bindings.kotlin]
-package_name = "agency.kumi.sumi.ffi"
-cdylib_name = "sumi_ffi"
-
-[bindings.swift]
-module_name = "SumiFFI"
-ffi_module_name = "SumiFFIC"
-ffi_module_filename = "SumiFFIC"

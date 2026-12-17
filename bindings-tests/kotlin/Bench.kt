@@ -1,7 +1,6 @@
-// Streaming benchmark for the Kotlin bindings. It uses only the public API,
-// so it compiles against the hand-written JNI bindings and against the
-// UniFFI-generated JNA bindings alike; scripts/bench-kotlin-bindings.sh
-// runs both. Prints one tab-separated line per case: case, microseconds.
+// Streaming benchmark for the Kotlin bindings. It uses only the public API;
+// scripts/bench-kotlin-bindings.sh runs it against the JNI bindings. Prints
+// one tab-separated line per case: case, microseconds.
 import agency.kumi.sumi.ffi.ParseOptions
 import agency.kumi.sumi.ffi.SoftBreak
 import agency.kumi.sumi.ffi.StreamParser

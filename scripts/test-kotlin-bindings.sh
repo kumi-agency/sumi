@@ -2,7 +2,7 @@
 # Compiles the hand-written Kotlin bindings (android/sumi-compose, package
 # agency.kumi.sumi.ffi) together with a smoke test and runs it on the JVM
 # against the host build of libsumi_ffi, through JNI. The library is built
-# like the Android one: with the `jni` feature and without UniFFI. The test
+# like the Android one: with the `jni` feature and without the C exports. The test
 # also decodes the golden files in crates/sumi-ffi/tests/golden.
 #
 # Needs a JDK (17+). Set KOTLINC to use a local compiler; otherwise a pinned
@@ -34,7 +34,7 @@ fi
 stdlib="$(dirname "$KOTLINC")/../lib/kotlin-stdlib.jar"
 
 # A separate target directory, so that this build does not replace the
-# default-feature (UniFFI) library that generate-bindings.sh reads.
+# default-feature (C exports) library of the host.
 cargo build --release -p sumi-ffi --no-default-features --features jni,highlight \
   --target-dir "$root/target/jni"
 

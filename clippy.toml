@@ -1,1 +1,1 @@
-doc-valid-idents = ["CommonMark", "GitHub", "UniFFI", "TextKit", "UIKit", "AppKit", "SwiftUI", "WebView", "..", "XCFramework"]
+doc-valid-idents = ["CommonMark", "GitHub", "TextKit", "UIKit", "AppKit", "SwiftUI", "WebView", "..", "XCFramework"]
