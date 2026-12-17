@@ -134,5 +134,5 @@ jobs:
             echo "| Entry | Bytes |"
             echo "| :--- | ---: |"
             echo "| Whole AAR (compressed) | $(stat -c %s "$aar") |"
-            unzip -l "$aar" | awk '$4 ~ /^(classes\.jar|jni\/)/ { printf "| %s | %s |\n", $4, $1 }'
+            unzip -l "$aar" | awk '$4 ~ /^(classes\.jar|jni\/.+\.so)$/ { printf "| %s | %s |\n", $4, $1 }'
           } | tee -a "$GITHUB_STEP_SUMMARY"

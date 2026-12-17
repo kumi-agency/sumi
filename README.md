@@ -95,9 +95,10 @@ Swift uses the bindings that UniFFI generates (checked in as
 results in a small binary format (described in `crates/sumi-ffi/src/flat.rs`,
 with golden files in `crates/sumi-ffi/tests/golden`), and the hand-written
 Kotlin in `agency.kumi.sumi.ffi` decodes them into the same public types and
-functions that UniFFI used to generate. Streaming through JNI costs about a
-tenth of what it cost through JNA, and the app no longer ships JNA's native
-library.
+functions that UniFFI used to generate. On the host JVM a streaming push
+costs 6 to 11 times less than it did through JNA
+(`scripts/bench-kotlin-bindings.sh`), and apps no longer ship JNA's native
+library and classes.
 
 ## Apple platforms
 
