@@ -115,16 +115,11 @@ enum FileOpener {
 
     /// Opens dropped items: folders in folder windows, files as documents.
     static func open(dropped urls: [URL], library: FolderLibrary, openWindow: OpenWindowAction) -> Bool {
-        var files: [URL] = []
-        for url in urls {
-            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
-            if values?.isDirectory == true, values?.isPackage != true {
-                openWindow(value: library.remember(url))
-            } else {
-                files.append(url)
-            }
+        let request = OpenRequest(urls)
+        for folder in request.folders {
+            FolderWindows.shared.show(library.remember(folder), using: openWindow)
         }
-        open(files)
-        return !urls.isEmpty
+        open(request.files)
+        return !request.isEmpty
     }
 }

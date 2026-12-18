@@ -23,5 +23,6 @@ struct ReaderView: View {
         .dropDestination(for: URL.self) { urls, _ in
             FileOpener.open(dropped: urls, library: library, openWindow: openWindow)
         }
+        .onAppear { SystemOpener.shared.attach(openWindow) }
     }
 }

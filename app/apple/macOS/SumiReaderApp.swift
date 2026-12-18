@@ -20,8 +20,9 @@ struct SumiReaderApp: App {
             ReaderCommands(settings: settings)
         }
 
-        // Folder windows, opened with File > Open Folder or by dropping a
-        // folder on a window. The system brings them back after a restart.
+        // Folder windows, opened with File > Open Folder, by dropping a
+        // folder on a window or the Dock icon, or from Finder. The system
+        // brings them back after a restart.
         WindowGroup("Folder", id: "folder", for: FolderWindowValue.self) { $value in
             FolderWindow(value: value)
                 .environmentObject(settings)
@@ -29,6 +30,10 @@ struct SumiReaderApp: App {
         }
         .defaultSize(width: 1180, height: 780)
         .commandsRemoved()
+        // Folders from Finder and the Dock come through the app delegate
+        // (SystemOpener). Without this, SwiftUI would also open an empty
+        // folder window for each of them.
+        .handlesExternalEvents(matching: [])
 
         Settings {
             SettingsView()
@@ -43,5 +48,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the product plan and come later.
         NSWindow.allowsAutomaticWindowTabbing = false
         ReaderSettings.shared.applyAppearance()
+    }
+
+    /// Files and folders from Finder, the Dock or `open`. With this method
+    /// in place AppKit hands every such item here, files included, instead
+    /// of opening them as documents itself.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        SystemOpener.shared.open(urls)
     }
 }

@@ -50,6 +50,21 @@
 				<string>public.plain-text</string>
 			</array>
 		</dict>
+		<!-- Folders, to browse in a folder window: Open With in Finder,
+		     dropping on the Dock icon, open -a SumiApp folder. Alternate,
+		     so that Finder stays the default app for folders. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Folder</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.folder</string>
+			</array>
+		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>

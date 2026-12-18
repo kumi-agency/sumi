@@ -40,7 +40,11 @@ struct FolderView: View {
         .dropDestination(for: URL.self) { urls, _ in
             FileOpener.open(dropped: urls, library: library, openWindow: openWindow)
         }
+        .background(WindowReader { window in
+            if let window { FolderWindows.shared.registry.add(window, path: folder.path) }
+        })
         .onAppear {
+            SystemOpener.shared.attach(openWindow)
             folder.open()
             if folder.state != .unavailable { library.noteOpened(folder.path) }
         }
@@ -123,7 +127,7 @@ struct FolderView: View {
         if value.path == folder.path {
             folder.open()
         } else {
-            openWindow(value: value)
+            FolderWindows.shared.show(value, using: openWindow)
             dismiss()
         }
     }
@@ -141,7 +145,7 @@ private struct NoFolderView: View {
                 .foregroundStyle(.secondary)
             Button("Open Folder…") {
                 guard let value = library.chooseFolder() else { return }
-                openWindow(value: value)
+                FolderWindows.shared.show(value, using: openWindow)
                 dismiss()
             }
         }

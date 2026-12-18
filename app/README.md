@@ -21,7 +21,10 @@ What it does today:
   With, or as the default app for `.md`), the Dock icon, or by dropping them
   on a window. Plain text files open too.
 - Opens folders with File > Open Folder (Shift-Command-O), File > Open
-  Recent Folder, or by dropping a folder on a window. A folder window lists
+  Recent Folder, by dropping a folder on a window or on the Dock icon, from
+  Finder (Open With > SumiApp; Finder stays the default app for folders),
+  or with `open -a SumiApp path/to/folder`. A folder that already has a
+  window brings that window to the front. A folder window lists
   the Markdown files in the folder and its subfolders on the left, the
   outline of the file being read in the middle and the file on the right.
   The list follows files being added, renamed and deleted, and each folder
@@ -52,8 +55,9 @@ chooses, and it can load web images.
 
 - Open Recent and windows that come back after a restart work as before;
   the system keeps access to those files.
-- Opened folders are saved as security-scoped bookmarks, so Open Recent
-  Folder and folder windows restored after a restart can read them again.
+- Opened folders, however they were opened, are saved as security-scoped
+  bookmarks, so Open Recent Folder and folder windows restored after a
+  restart can read them again.
 - A file opened on its own gives no access to the files next to it. When
   such a document shows images or links to files the app may not read, a
   bar above it offers to allow access to their folder. The folder chosen
@@ -63,7 +67,11 @@ chooses, and it can load web images.
 
 CI checks that the built app is signed with exactly these entitlements and
 starts inside its sandbox container
-([`scripts/check-sandbox.sh`](apple/scripts/check-sandbox.sh)). Local builds
+([`scripts/check-sandbox.sh`](apple/scripts/check-sandbox.sh)). It also
+checks that the app declares folders, that Launch Services offers it for
+them, and that `open -a` opens folder windows, at launch and while
+running, without a second window for the same folder
+([`scripts/check-open-folder.sh`](apple/scripts/check-open-folder.sh)). Local builds
 are signed to run locally; a release build signs with a team.
 
 ### Quick Look
