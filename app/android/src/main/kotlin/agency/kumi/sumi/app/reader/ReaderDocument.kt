@@ -1,5 +1,6 @@
 package agency.kumi.sumi.app.reader
 
+import agency.kumi.sumi.compose.SumiFindIndex
 import agency.kumi.sumi.compose.SumiItem
 import agency.kumi.sumi.compose.sumiItems
 import agency.kumi.sumi.ffi.Block
@@ -32,6 +33,12 @@ class ReaderDocument private constructor(
 ) {
     /** Stays the same when a file is reloaded; shared text is a document of its own. */
     val identity: Any get() = key ?: this
+
+    /**
+     * The text a find searches, built the first time it is needed; build it
+     * off the main thread, as finding is.
+     */
+    val findIndex: SumiFindIndex by lazy { SumiFindIndex(items, images = true) }
 
     /** The rows of [outline], ascending. */
     val headingRows: List<Int> = outline.map { it.row }

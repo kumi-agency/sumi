@@ -218,6 +218,11 @@ fun ChatMessage(reply: Flow<String>) {
   `SumiTheme.HighContrastDark` and `defaultSumiTheme(highContrast = ...)`
   set text styles, colors and spacing. Text sizes are in `sp`, so they
   follow the system font size.
+- `SumiFindIndex` finds text in the rows of a document (paragraphs,
+  headings, lists, code blocks and table cells, ignoring case);
+  `findHighlights` highlights the matches and, with a new `revealId`,
+  scrolls the current one into view, sideways too in code blocks and
+  tables. The find colors are part of `SumiTheme`.
 - `onTaskToggle` makes task list boxes toggleable; update the Markdown with
   `setTaskChecked`, as on Apple platforms.
 - `imageContent` draws images with the image loader of your choice, for

@@ -61,6 +61,12 @@ data class SumiTheme(
     val tableMaxColumnWidth: Dp = 280.dp,
     /** Colors of syntax highlighting in code blocks, or `null` for plain code. */
     val syntaxColors: SumiSyntaxColors? = SumiSyntaxColors.Light,
+    /** Background of the matches of a find. */
+    val findMatchColor: Color = Color(0xFFFFE57F),
+    /** Background of the match a find is on. */
+    val findCurrentMatchColor: Color = Color(0xFFFF9632),
+    /** Color of the text of matches, drawn on the match backgrounds in light and dark themes alike. */
+    val findMatchTextColor: Color = Color.Black,
 ) {
     /** The bold style of a heading level (1 to 6). */
     fun headingStyle(level: Int): TextStyle {

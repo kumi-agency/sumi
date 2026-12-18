@@ -68,9 +68,9 @@ private fun Alignment.textAlign(): TextAlign = when (this) {
  * and past that the table scrolls horizontally.
  */
 @Composable
-internal fun TableBlock(kind: SumiItemKind.Table, theme: SumiTheme, onLinkTap: ((String) -> Unit)?) {
+internal fun TableBlock(kind: SumiItemKind.Table, theme: SumiTheme, onLinkTap: ((String) -> Unit)?, find: RowFind?) {
     val columns = kind.columnCount
-    val cells: List<AnnotatedString> = remember(kind, theme, onLinkTap) {
+    val plainCells: List<AnnotatedString> = remember(kind, theme, onLinkTap) {
         val empty = StyledText("", emptyList())
         (listOf(kind.header) + kind.rows).flatMapIndexed { r, row ->
             List(columns) { c ->
@@ -85,6 +85,16 @@ internal fun TableBlock(kind: SumiItemKind.Table, theme: SumiTheme, onLinkTap: (
             }
         }
     }
+    // Cells are numbered row by row from the header, as find matches count them.
+    val cells = remember(plainCells, theme, find) {
+        if (find == null) {
+            plainCells
+        } else {
+            plainCells.mapIndexed { i, text -> text.withFindMatches(find.matchesIn(i), find.current, theme) }
+        }
+    }
+    val reveal = find?.reveal
+    val revealer = rememberMatchRevealer(reveal)
     val grid = remember { TableGrid() }
     val border = theme.tableBorderColor.takeOrElse { theme.ruleColor }
     val headerBackground = theme.tableHeaderBackgroundColor.takeOrElse { theme.codeBackgroundColor }
@@ -94,6 +104,7 @@ internal fun TableBlock(kind: SumiItemKind.Table, theme: SumiTheme, onLinkTap: (
         Layout(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
+                .testTag("sumi-table-cells")
                 .drawBehind {
                     val widths = grid.columnWidths
                     val heights = grid.rowHeights
@@ -118,16 +129,20 @@ internal fun TableBlock(kind: SumiItemKind.Table, theme: SumiTheme, onLinkTap: (
             content = {
                 for ((i, text) in cells.withIndex()) {
                     val column = i % columns
+                    val revealHere = revealer?.takeIf { reveal?.match?.cell == i }
                     BasicText(
                         text = text,
                         style = theme.textStyle.copy(
                             color = theme.textColor,
                             textAlign = kind.alignments.getOrElse(column) { Alignment.NONE }.textAlign(),
                         ),
-                        modifier = Modifier.padding(
-                            horizontal = theme.tableCellPaddingHorizontal,
-                            vertical = theme.tableCellPaddingVertical,
-                        ),
+                        modifier = Modifier
+                            .padding(
+                                horizontal = theme.tableCellPaddingHorizontal,
+                                vertical = theme.tableCellPaddingVertical,
+                            )
+                            .then(revealHere?.modifier ?: Modifier),
+                        onTextLayout = revealHere?.onTextLayout,
                     )
                 }
             },

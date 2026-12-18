@@ -22,6 +22,16 @@
     <string name="error_not_text">This file isn’t a text file.</string>
     <string name="error_unreadable">SumiApp couldn’t open this file.</string>
 
+    <string name="find">Find in document</string>
+    <string name="find_close">Close find</string>
+    <string name="find_previous">Previous match</string>
+    <string name="find_next">Next match</string>
+    <string name="find_count">%1$d/%2$d</string>
+    <string name="find_count_more">%1$d/%2$d+</string>
+    <string name="find_count_description">Match %1$d of %2$d</string>
+    <string name="find_count_description_more">Match %1$d of more than %2$d</string>
+    <string name="find_no_matches">No matches</string>
+
     <string name="heading_not_found">This document has no heading “#%1$s”.</string>
     <string name="link_no_app">No app on this device can open this link.</string>
     <string name="linked_file_unsupported">SumiApp can’t open links to other files yet.</string>

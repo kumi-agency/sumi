@@ -3,6 +3,7 @@ package agency.kumi.sumi.app
 import agency.kumi.sumi.app.reader.RecentFile
 import agency.kumi.sumi.app.reader.RecentFiles
 import agency.kumi.sumi.app.ui.pickerTypes
+import agency.kumi.sumi.compose.SumiTheme
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -133,6 +136,48 @@ class ReaderAppTest {
             compose.onNodeWithContentDescription(string(R.string.contents)).assertDoesNotExist()
             compose.onNodeWithTag("outline-1").performClick()
             waitFor("Text under the far heading.")
+        }
+    }
+
+    private fun findCount(): String = compose.onNodeWithTag("find-count").fetchSemanticsNode()
+        .config[SemanticsProperties.Text].joinToString()
+
+    private fun waitForCount(count: String) {
+        try {
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasTestTag("find-count")).fetchSemanticsNodes().isNotEmpty() && findCount() == count
+            }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("the find count is not $count", e)
+        }
+    }
+
+    @Test
+    fun findsInTheDocument() {
+        ActivityScenario.launch<MainActivity>(viewIntent(file("long.md", longDocument))).use {
+            waitFor("First paragraph.")
+            compose.onNodeWithContentDescription(string(R.string.find)).performClick()
+            compose.onNodeWithTag("find-field").performTextInput("FAR heading")
+            // The heading and the paragraph under it; the heading is shown first.
+            waitForCount("1/2")
+            compose.onNodeWithText("Text under the far heading.").assertIsDisplayed()
+            val heading = compose.onNode(hasText("Far heading") and hasAnyAncestor(hasTestTag("document")), useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsProperties.Text].first()
+            assertTrue(heading.spanStyles.any { it.item.background == SumiTheme.Light.findCurrentMatchColor })
+
+            compose.onNodeWithContentDescription(string(R.string.find_next)).performClick()
+            waitForCount("2/2")
+            compose.onNodeWithContentDescription(string(R.string.find_next)).performClick()
+            waitForCount("1/2")
+            compose.onNodeWithContentDescription(string(R.string.find_previous)).performClick()
+            waitForCount("2/2")
+
+            compose.onNodeWithTag("find-field").performTextInput("x")
+            waitForCount("0/0")
+
+            compose.onNodeWithContentDescription(string(R.string.find_close)).performClick()
+            compose.onNodeWithTag("find-field").assertDoesNotExist()
+            compose.onNodeWithContentDescription(string(R.string.find)).assertIsDisplayed()
         }
     }
 

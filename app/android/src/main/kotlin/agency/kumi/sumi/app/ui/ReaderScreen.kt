@@ -1,15 +1,20 @@
 package agency.kumi.sumi.app.ui
 
 import agency.kumi.sumi.app.R
+import agency.kumi.sumi.app.reader.DocumentFind
+import agency.kumi.sumi.app.reader.FindPosition
 import agency.kumi.sumi.app.reader.LinkTarget
 import agency.kumi.sumi.app.reader.Outline
 import agency.kumi.sumi.app.reader.ReaderDocument
 import agency.kumi.sumi.compose.SumiDocument
+import agency.kumi.sumi.compose.SumiFindHighlights
+import agency.kumi.sumi.compose.SumiFindResult
 import agency.kumi.sumi.compose.defaultSumiTheme
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
@@ -45,26 +51,34 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Windows at least this wide show the outline beside the document instead of in a drawer. */
 private const val WIDE_LAYOUT_DP = 840
@@ -93,6 +107,29 @@ fun ReaderScreen(
     val currentHeading by remember(document, listState) {
         derivedStateOf { Outline.currentHeading(document.headingRows, listState.firstVisibleItemIndex) }
     }
+
+    // Find in the document: a new find for each file, kept when it is read again.
+    val find = rememberSaveable(document.identity, saver = DocumentFind.Saver) { DocumentFind() }
+    val focusManager = LocalFocusManager.current
+    val closeFind = {
+        focusManager.clearFocus()
+        find.close()
+    }
+    LaunchedEffect(document, find, find.isOpen, find.query) {
+        val query = find.query
+        if (!find.isOpen || query.isEmpty()) {
+            find.show(query, SumiFindResult.Empty, FindPosition(0))
+            return@LaunchedEffect
+        }
+        val result = withContext(Dispatchers.Default) { document.findIndex.find(query) }
+        // Go on from the match being shown, or else from the text being read.
+        val from = find.current?.let { FindPosition(it) } ?: FindPosition(listState.firstVisibleItemIndex)
+        find.show(query, result, from)
+    }
+    val findHighlights: SumiFindHighlights? = remember(find.isOpen, find.result, find.currentIndex, find.revealId) {
+        find.highlights()
+    }
+    FindShortcuts(find, onClose = closeFind)
 
     fun goTo(row: Int) {
         scope.launch { listState.scrollToItem(row) }
@@ -131,6 +168,7 @@ fun ReaderScreen(
 
     BackHandler(enabled = showBack, onBack = onBack)
     BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+    BackHandler(enabled = find.isOpen, onBack = closeFind)
 
     val outline: @Composable (Modifier) -> Unit = { modifier ->
         OutlineList(
@@ -150,14 +188,19 @@ fun ReaderScreen(
     val screen: @Composable () -> Unit = {
         Scaffold(
             topBar = {
-                ReaderTopBar(
-                    title = document.title,
-                    showBack = showBack,
-                    showOutlineButton = hasOutline && !wide,
-                    onBack = onBack,
-                    onShowOutline = { scope.launch { drawerState.open() } },
-                    onOpenFile = onOpenFile,
-                )
+                if (find.isOpen) {
+                    FindBar(find, onClose = closeFind)
+                } else {
+                    ReaderTopBar(
+                        title = document.title,
+                        showBack = showBack,
+                        showOutlineButton = hasOutline && !wide,
+                        onBack = onBack,
+                        onFind = find::open,
+                        onShowOutline = { scope.launch { drawerState.open() } },
+                        onOpenFile = onOpenFile,
+                    )
+                }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { padding ->
@@ -177,6 +220,7 @@ fun ReaderScreen(
                     top = padding.calculateTopPadding(),
                     bottom = padding.calculateBottomPadding(),
                     onLinkTap = ::followLink,
+                    findHighlights = findHighlights,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -213,6 +257,7 @@ private fun ReaderTopBar(
     showBack: Boolean,
     showOutlineButton: Boolean,
     onBack: () -> Unit,
+    onFind: () -> Unit,
     onShowOutline: () -> Unit,
     onOpenFile: () -> Unit,
 ) {
@@ -227,6 +272,9 @@ private fun ReaderTopBar(
             }
         },
         actions = {
+            IconButton(onClick = onFind) {
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.find))
+            }
             if (showOutlineButton) {
                 IconButton(onClick = onShowOutline) {
                     Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.contents))
@@ -257,6 +305,7 @@ private fun DocumentBody(
     top: Dp,
     bottom: Dp,
     onLinkTap: (String) -> Unit,
+    findHighlights: SumiFindHighlights?,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
@@ -268,8 +317,38 @@ private fun DocumentBody(
             state = listState,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top + 12.dp, bottom = bottom + 32.dp),
             onLinkTap = onLinkTap,
+            findHighlights = findHighlights,
             imageContent = { image, imageModifier -> DocumentImage(image, imageModifier) },
         )
+    }
+}
+
+/**
+ * Keyboard shortcuts for find that no text field took: Ctrl-F opens it,
+ * Ctrl-G and F3 go to the next match, with Shift to the previous one, and
+ * Escape closes it.
+ */
+@Composable
+private fun FindShortcuts(find: DocumentFind, onClose: () -> Unit) {
+    val view = LocalView.current
+    val close by rememberUpdatedState(onClose)
+    DisposableEffect(view, find) {
+        val listener = ViewCompat.OnUnhandledKeyEventListenerCompat { _, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@OnUnhandledKeyEventListenerCompat false
+            when {
+                event.keyCode == KeyEvent.KEYCODE_F && event.isCtrlPressed -> find.open()
+                (event.keyCode == KeyEvent.KEYCODE_G && event.isCtrlPressed) ||
+                    event.keyCode == KeyEvent.KEYCODE_F3 -> {
+                    if (!find.isOpen) return@OnUnhandledKeyEventListenerCompat false
+                    if (event.isShiftPressed) find.previous() else find.next()
+                }
+                event.keyCode == KeyEvent.KEYCODE_ESCAPE && find.isOpen -> close()
+                else -> return@OnUnhandledKeyEventListenerCompat false
+            }
+            true
+        }
+        ViewCompat.addOnUnhandledKeyEventListener(view, listener)
+        onDispose { ViewCompat.removeOnUnhandledKeyEventListener(view, listener) }
     }
 }
 

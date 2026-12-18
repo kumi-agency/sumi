@@ -145,6 +145,15 @@ What it does today:
 - Contents: the headings of the file, in a drawer from the toolbar on
   phones and beside the text on screens 840 dp wide or more, marking the
   section being read; tap a heading to go to it.
+- Find in the document: the search button in the toolbar (or Ctrl-F on a
+  keyboard) puts a find bar in its place. It searches paragraphs,
+  headings, lists, code blocks and table cells as you type, ignoring
+  case, one block or cell at a time, highlights every match, shows which
+  match is current ("3/12"), and the arrows (or Enter and Shift-Enter,
+  Ctrl-G, F3) go to the next and previous match, scrolling to it, sideways
+  too in wide code blocks and tables. The text of images is not searched.
+  Back or Escape closes it. It keeps up when the file is read again, and
+  it finds within the document being read only.
 - Links: `#heading` links go to the heading (GitHub-style anchors, as on
   macOS), web and mail links open in their apps. Links to other files
   are not followed yet.
@@ -155,8 +164,8 @@ What it does today:
 - Files are read up to 16 MB, as UTF-8, UTF-16 with a byte order mark, or
   Windows-1252 when they are not valid UTF-8, like the macOS app.
 
-Not yet on Android: find in the document, opening folders, links to other
-files, text size and high contrast settings.
+Not yet on Android: opening folders, links to other files, text size and
+high contrast settings.
 
 The app has no permissions but the network, for web images. CI builds the
 release APK with R8 and checks that it holds the native library for every

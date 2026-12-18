@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -79,6 +80,9 @@ import androidx.compose.ui.unit.em
  *   sit in the line as a square one line high. When `null`, images are shown as
  *   their alternative text.
  * @param selectable whether text can be selected.
+ * @param findHighlights the matches of a find to highlight, from a
+ *   [SumiFindIndex] built with the same rows; a new `revealId` scrolls the
+ *   current match into view, keeping it clear of [contentPadding].
  */
 @Composable
 fun SumiDocument(
@@ -92,15 +96,28 @@ fun SumiDocument(
     onCodeCopy: ((code: String, language: String?) -> Unit)? = null,
     onTaskToggle: ((itemId: ULong, index: Int, checked: Boolean) -> Unit)? = null,
     onImageTap: ((url: String, alt: String) -> Unit)? = null,
+    findHighlights: SumiFindHighlights? = null,
     imageContent: (@Composable (image: SumiImage, modifier: Modifier) -> Unit)? = null,
 ) {
     val blockImages = imageContent != null
     val items = remember(blocks, blockImages) { sumiItems(blocks, blockImages) }
     val actions = rememberActions(onLinkTap, onCodeCopy, onTaskToggle, onImageTap, imageContent)
+    val tracker = remember { RevealTracker() }
+    val revealTop = contentPadding.calculateTopPadding()
+    val revealBottom = contentPadding.calculateBottomPadding()
+    // Brings the row of the current match into the list; the row then
+    // scrolls the match itself into view.
+    LaunchedEffect(findHighlights?.revealId) {
+        val highlights = findHighlights ?: return@LaunchedEffect
+        val current = highlights.current ?: return@LaunchedEffect
+        if (highlights.revealId == 0L || tracker.handled == highlights.revealId) return@LaunchedEffect
+        val row = items.indexOfFirst { it.id == current.itemId }
+        if (row >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == row }) state.scrollToItem(row)
+    }
     MaybeSelectable(selectable) {
         LazyColumn(modifier = modifier, state = state, contentPadding = contentPadding) {
             items(items, key = { it.id.toLong() }, contentType = { it.kind.contentType }) { item ->
-                SumiItemRow(item, theme, actions)
+                SumiItemRow(item, theme, actions, findHighlights.forItem(item, revealTop, revealBottom, tracker))
             }
         }
     }
@@ -120,12 +137,13 @@ fun SumiDocument(
     onCodeCopy: ((code: String, language: String?) -> Unit)? = null,
     onTaskToggle: ((itemId: ULong, index: Int, checked: Boolean) -> Unit)? = null,
     onImageTap: ((url: String, alt: String) -> Unit)? = null,
+    findHighlights: SumiFindHighlights? = null,
     imageContent: (@Composable (image: SumiImage, modifier: Modifier) -> Unit)? = null,
 ) {
     val blocks = remember(markdown, options) { parse(markdown, options).blocks }
     SumiDocument(
         blocks, modifier, theme, state, contentPadding, selectable,
-        onLinkTap, onCodeCopy, onTaskToggle, onImageTap, imageContent,
+        onLinkTap, onCodeCopy, onTaskToggle, onImageTap, findHighlights, imageContent,
     )
 }
 
@@ -133,7 +151,8 @@ fun SumiDocument(
  * A Markdown document laid out in a plain [Column], for short text such as
  * a chat message. Every block is composed, and one selection can span all
  * of them. It does not scroll by itself, so it can sit inside a scrolling
- * list. Parameters are as for [SumiDocument].
+ * list. Parameters are as for [SumiDocument]; a match to reveal is scrolled
+ * into view by the scrolling containers around the column.
  */
 @Composable
 fun SumiColumn(
@@ -145,16 +164,18 @@ fun SumiColumn(
     onCodeCopy: ((code: String, language: String?) -> Unit)? = null,
     onTaskToggle: ((itemId: ULong, index: Int, checked: Boolean) -> Unit)? = null,
     onImageTap: ((url: String, alt: String) -> Unit)? = null,
+    findHighlights: SumiFindHighlights? = null,
     imageContent: (@Composable (image: SumiImage, modifier: Modifier) -> Unit)? = null,
 ) {
     val blockImages = imageContent != null
     val items = remember(blocks, blockImages) { sumiItems(blocks, blockImages) }
     val actions = rememberActions(onLinkTap, onCodeCopy, onTaskToggle, onImageTap, imageContent)
+    val tracker = remember { RevealTracker() }
     MaybeSelectable(selectable) {
         Column(modifier) {
             for (item in items) {
                 key(item.id) {
-                    SumiItemRow(item, theme, actions)
+                    SumiItemRow(item, theme, actions, findHighlights.forItem(item, 0.dp, 0.dp, tracker))
                 }
             }
         }
@@ -173,10 +194,14 @@ fun SumiColumn(
     onCodeCopy: ((code: String, language: String?) -> Unit)? = null,
     onTaskToggle: ((itemId: ULong, index: Int, checked: Boolean) -> Unit)? = null,
     onImageTap: ((url: String, alt: String) -> Unit)? = null,
+    findHighlights: SumiFindHighlights? = null,
     imageContent: (@Composable (image: SumiImage, modifier: Modifier) -> Unit)? = null,
 ) {
     val blocks = remember(markdown, options) { parse(markdown, options).blocks }
-    SumiColumn(blocks, modifier, theme, selectable, onLinkTap, onCodeCopy, onTaskToggle, onImageTap, imageContent)
+    SumiColumn(
+        blocks, modifier, theme, selectable,
+        onLinkTap, onCodeCopy, onTaskToggle, onImageTap, findHighlights, imageContent,
+    )
 }
 
 /**
@@ -255,7 +280,7 @@ private val SumiItemKind.contentType: Int
     }
 
 @Composable
-private fun SumiItemRow(item: SumiItem, theme: SumiTheme, actions: Actions) {
+private fun SumiItemRow(item: SumiItem, theme: SumiTheme, actions: Actions, find: RowFind?) {
     val top = when (item.spacing) {
         SumiSpacing.None -> 0.dp
         SumiSpacing.Tight -> theme.blockSpacing / 4
@@ -276,15 +301,14 @@ private fun SumiItemRow(item: SumiItem, theme: SumiTheme, actions: Actions) {
         }
         Box(Modifier.weight(1f)) {
             when (val kind = item.kind) {
-                SumiItemKind.Paragraph -> TextBlock(item, theme.textStyle, theme, actions)
-                is SumiItemKind.Heading -> TextBlock(item, theme.headingStyle(kind.level), theme, actions)
-                SumiItemKind.Html -> BasicText(
-                    text = item.text.raw,
-                    style = theme.codeTextStyle.copy(color = theme.secondaryTextColor),
+                SumiItemKind.Paragraph -> TextBlock(item, theme.textStyle, theme, actions, find)
+                is SumiItemKind.Heading -> TextBlock(item, theme.headingStyle(kind.level), theme, actions, find)
+                SumiItemKind.Html -> HtmlBlock(item.text.raw, theme, find)
+                is SumiItemKind.Code -> CodeBlock(item.text.raw, kind.language, kind.tokens, theme, actions, find)
+                is SumiItemKind.Table -> TableBlock(
+                    kind, theme, if (actions.hasLinkHandler) actions::onLinkTap else null, find,
                 )
-                is SumiItemKind.Code -> CodeBlock(item.text.raw, kind.language, kind.tokens, theme, actions)
-                is SumiItemKind.Table -> TableBlock(kind, theme, if (actions.hasLinkHandler) actions::onLinkTap else null)
-                is SumiItemKind.Image -> ImageBlock(item, kind.image, theme, actions)
+                is SumiItemKind.Image -> ImageBlock(item, kind.image, theme, actions, find)
                 SumiItemKind.Rule -> Box(
                     Modifier
                         .fillMaxWidth()
@@ -314,14 +338,16 @@ private fun TextBlock(
     style: TextStyle,
     theme: SumiTheme,
     actions: Actions,
+    find: RowFind?,
 ) {
     val hasLinkHandler = actions.hasLinkHandler
     val imageContent = actions.imageContent
     val images = remember(item.text, imageContent != null) {
         if (imageContent != null) inlineImages(item.text) else emptyList()
     }
-    val text = remember(item.text, style, theme, hasLinkHandler, images) {
+    val text = remember(item.text, style, theme, hasLinkHandler, images, find) {
         item.text.toAnnotatedString(theme, style, if (hasLinkHandler) actions::onLinkTap else null)
+            .withFindMatches(find?.matches.orEmpty(), find?.current, theme)
             .withInlineImages(images)
     }
     val inlineContent = if (imageContent == null || images.isEmpty()) {
@@ -334,7 +360,29 @@ private fun TextBlock(
             }
         }
     }
-    BasicText(text = text, style = style.copy(color = theme.textColor), inlineContent = inlineContent)
+    val revealer = rememberMatchRevealer(find?.reveal)
+    BasicText(
+        text = text,
+        style = style.copy(color = theme.textColor),
+        modifier = revealer?.modifier ?: Modifier,
+        onTextLayout = revealer?.onTextLayout,
+        inlineContent = inlineContent,
+    )
+}
+
+/** A raw HTML block, shown as its source. */
+@Composable
+private fun HtmlBlock(html: String, theme: SumiTheme, find: RowFind?) {
+    val text = remember(html, theme, find) {
+        AnnotatedString(html).withFindMatches(find?.matches.orEmpty(), find?.current, theme)
+    }
+    val revealer = rememberMatchRevealer(find?.reveal)
+    BasicText(
+        text = text,
+        style = theme.codeTextStyle.copy(color = theme.secondaryTextColor),
+        modifier = revealer?.modifier ?: Modifier,
+        onTextLayout = revealer?.onTextLayout,
+    )
 }
 
 /** The list bullet, number or task box before an item's first line. */
@@ -364,10 +412,10 @@ private fun Marker(item: SumiItem, theme: SumiTheme, actions: Actions) {
 
 /** A paragraph that holds only an image, drawn by the host across the row. */
 @Composable
-private fun ImageBlock(item: SumiItem, image: SumiImage, theme: SumiTheme, actions: Actions) {
+private fun ImageBlock(item: SumiItem, image: SumiImage, theme: SumiTheme, actions: Actions, find: RowFind?) {
     val content = actions.imageContent
     if (content == null) {
-        TextBlock(item, theme.textStyle, theme, actions)
+        TextBlock(item, theme.textStyle, theme, actions, find)
         return
     }
     content(image, Modifier.fillMaxWidth().imageModifier(image, actions).testTag("sumi-image"))
@@ -383,7 +431,14 @@ private fun Modifier.imageModifier(image: SumiImage, actions: Actions): Modifier
 }
 
 @Composable
-private fun CodeBlock(code: String, language: String?, tokens: List<CodeToken>?, theme: SumiTheme, actions: Actions) {
+private fun CodeBlock(
+    code: String,
+    language: String?,
+    tokens: List<CodeToken>?,
+    theme: SumiTheme,
+    actions: Actions,
+    find: RowFind?,
+) {
     val label = theme.codeTextStyle.copy(color = theme.secondaryTextColor, fontSize = theme.codeTextStyle.fontSize * 0.85f)
     Column(
         Modifier
@@ -413,14 +468,21 @@ private fun CodeBlock(code: String, language: String?, tokens: List<CodeToken>?,
         }
         // Kept across streaming updates, so that only new code is colored.
         val highlighter = remember(language, theme.syntaxColors) { CodeHighlighter(language, theme.syntaxColors) }
-        val text = remember(highlighter, code, tokens) { highlighter.text(code, tokens) }
+        val colored = remember(highlighter, code, tokens) { highlighter.text(code, tokens) }
+        val text = remember(colored, theme, find) {
+            colored.withFindMatches(find?.matches.orEmpty(), find?.current, theme)
+        }
+        val revealer = rememberMatchRevealer(find?.reveal)
         BasicText(
             text = text,
             style = theme.codeTextStyle.copy(color = theme.textColor),
             softWrap = false,
+            onTextLayout = revealer?.onTextLayout,
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(start = theme.codePadding, end = theme.codePadding, bottom = theme.codePadding),
+                .padding(start = theme.codePadding, end = theme.codePadding, bottom = theme.codePadding)
+                .then(revealer?.modifier ?: Modifier)
+                .testTag("sumi-code-text"),
         )
     }
 }
