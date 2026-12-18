@@ -266,8 +266,8 @@ cd android && ./gradlew :demo:installDebug
 
 ## SumiApp
 
-[`app`](app) holds SumiApp, a Markdown reader built on Sumi. The macOS
-app is the first; see [app/README.md](app/README.md) to build it.
+[`app`](app) holds SumiApp, a Markdown reader built on Sumi, for macOS
+and Android; see [app/README.md](app/README.md) to build it.
 
 ## Development
 

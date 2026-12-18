@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SumiApp</string>
+
+    <string name="open_file">Open file</string>
+    <string name="open_file_menu">Open file…</string>
+    <string name="recent_files">Recent files</string>
+    <string name="home_empty_title">Open a Markdown file to read it</string>
+    <string name="home_empty_body">Files you open here, or from the Files app and other apps, are listed here.</string>
+    <string name="remove_recent">Remove %1$s from recent files</string>
+
+    <string name="back">Back</string>
+    <string name="contents">Contents</string>
+    <string name="more_options">More options</string>
+    <string name="untitled">Untitled</string>
+    <string name="shared_text">Shared text</string>
+    <string name="image">Image</string>
+
+    <string name="error_not_found">SumiApp couldn’t find this file. It may have been moved or deleted.</string>
+    <string name="error_no_access">SumiApp can no longer read this file. Open it again from the app it’s in.</string>
+    <string name="error_too_large">This file is larger than 16 MB, the most SumiApp opens.</string>
+    <string name="error_not_text">This file isn’t a text file.</string>
+    <string name="error_unreadable">SumiApp couldn’t open this file.</string>
+
+    <string name="heading_not_found">This document has no heading “#%1$s”.</string>
+    <string name="link_no_app">No app on this device can open this link.</string>
+    <string name="linked_file_unsupported">SumiApp can’t open links to other files yet.</string>
+</resources>

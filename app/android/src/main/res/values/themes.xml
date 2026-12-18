@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window before Compose draws; Compose follows the system's
+         light or dark mode itself. -->
+    <style name="Theme.SumiApp" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

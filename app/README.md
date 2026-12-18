@@ -4,7 +4,7 @@ SumiApp is a native Markdown reader built on Sumi: open a `.md` file and
 read it, laid out by the system's own text engine, with no WebView. It
 lives in this repository next to the library so that both change together.
 
-The macOS app comes first; iOS, iPadOS and Android follow.
+The macOS app came first; the Android app follows, then iOS and iPadOS.
 
 ## macOS
 
@@ -115,6 +115,54 @@ after a new build. CI checks that the extension is embedded and declared
 correctly, is signed with exactly its entitlements, and can be registered
 ([`scripts/check-quicklook.sh`](apple/scripts/check-quicklook.sh)).
 
+## Android
+
+Requires Android 8.0 (API 26) or later. To build it, you need the Android
+SDK, the NDK and `cargo-ndk`, as for the
+[Android library](../README.md#android):
+
+```sh
+scripts/build-android.sh            # from the repository root, once
+cd android && ./gradlew :sumi-app:installDebug
+```
+
+CI also keeps the debug APK of each run as an artifact (`SumiApp-debug-apk`).
+
+What it does today:
+
+- Opens Markdown and plain text files from the system's file picker (the
+  Open file button), from other apps with Open with (a file manager, a
+  mail attachment, Drive), and from Share: a shared file, or shared text,
+  which is shown as it is.
+- Recent files on the home screen, newest first. Files picked in the file
+  picker stay readable after a restart; a file another app opened only
+  lends access while the app runs, so when it can no longer be read the
+  app says so and drops it from the list.
+- Renders with `sumi-compose`: tables, task lists, highlighted code with a
+  copy button, selectable text. Images over HTTPS and `data:` images
+  are shown; images next to the file are not, because the app is given the
+  file alone, so they show their alternative text.
+- Contents: the headings of the file, in a drawer from the toolbar on
+  phones and beside the text on screens 840 dp wide or more, marking the
+  section being read; tap a heading to go to it.
+- Links: `#heading` links go to the heading (GitHub-style anchors, as on
+  macOS), web and mail links open in their apps. Links to other files
+  are not followed yet.
+- Light and dark as the system is, with the wallpaper colors of Android 12
+  and later; text sizes follow the system font size.
+- Remembers where you were in each file, and reads the file again when
+  you come back to the app, keeping the place.
+- Files are read up to 16 MB, as UTF-8, UTF-16 with a byte order mark, or
+  Windows-1252 when they are not valid UTF-8, like the macOS app.
+
+Not yet on Android: find in the document, opening folders, links to other
+files, text size and high contrast settings.
+
+The app has no permissions but the network, for web images. CI builds the
+release APK with R8 and checks that it holds the native library for every
+ABI, declares Open with and Share for Markdown and text, and asks for no
+other permission ([`scripts/check-apk.sh`](android/scripts/check-apk.sh)).
+
 ## Layout
 
 | Path | Contents |
@@ -126,6 +174,9 @@ correctly, is signed with exactly its entitlements, and can be registered
 | `apple/QuickLook` | The Quick Look preview extension. |
 | `apple/SumiApp.entitlements` | The App Sandbox entitlements of the app. |
 | `apple/SumiQuickLook.entitlements` | The App Sandbox entitlements of the Quick Look extension. |
+| `android` | The Android app, a Gradle module (`:sumi-app`) of the build in [`android`](../android), next to the library and the demo. |
+| `android/src/main/kotlin/agency/kumi/sumi/app/reader` | Logic that draws nothing (decoding files, reading them through the content resolver, links, heading anchors, the outline, recent files and reading positions), tested on the JVM and with Robolectric. |
+| `android/src/main/kotlin/agency/kumi/sumi/app/ui` | The Compose screens: home with recent files, the reader, the outline and images. |
 
 
 ## How the app sits in this repository
@@ -138,5 +189,10 @@ correctly, is signed with exactly its entitlements, and can be registered
   library's XCFramework from that job, and a change to the library alone
   can break the app, so the app is checked on every change rather than only
   when files under `app/` change.
+- The Android app is a module of the Gradle build in `android/`, so the
+  `android` CI job tests it with Robolectric, lints it and builds its APKs
+  on every pull request, with the library it is built on. It is not
+  published with the library.
 - The app has its own version numbers. Library releases are tagged
-  `vX.Y.Z`; app releases are tagged `app-vX.Y.Z`, starting with `app-v0.1.0`.
+  `vX.Y.Z`; app releases are tagged `app-vX.Y.Z`, starting with `app-v0.1.0`, for
+  macOS and Android alike.

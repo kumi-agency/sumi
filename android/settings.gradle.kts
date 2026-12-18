@@ -20,3 +20,7 @@ include(":sumi-compose")
 // The demo app lives with the other demos.
 include(":demo")
 project(":demo").projectDir = file("../demo/android")
+
+// SumiApp, the Markdown reader, lives with the other apps.
+include(":sumi-app")
+project(":sumi-app").projectDir = file("../app/android")

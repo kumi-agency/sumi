@@ -112,7 +112,7 @@ jobs:
         run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME" scripts/size-report.sh
 
   android:
-    name: Android (sumi-compose and demo)
+    name: Android (sumi-compose, demo and SumiApp)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -129,9 +129,9 @@ jobs:
         # The runner image sets ANDROID_NDK_LATEST_HOME in its own environment,
         # which `${{ env }}` does not see.
         run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME" scripts/build-android.sh
-      - name: Unit tests, lint, release AAR and demo app
+      - name: Unit tests, lint, release AAR, demo app and SumiApp
         working-directory: android
-        run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
+        run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease :sumi-app:assembleDebug
       - name: The AAR contains the native libraries
         run: |
           aar=android/sumi-compose/build/outputs/aar/sumi-compose-release.aar
@@ -150,3 +150,11 @@ jobs:
             echo "| Whole AAR (compressed) | $(stat -c %s "$aar") |"
             unzip -l "$aar" | awk '$4 ~ /^(classes\.jar|jni\/.+\.so)$/ { printf "| %s | %s |\n", $4, $1 }'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check the SumiApp APK
+        run: app/android/scripts/check-apk.sh app/android/build/outputs/apk/release/sumi-app-release-unsigned.apk
+      - name: Upload the SumiApp debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SumiApp-debug-apk
+          path: app/android/build/outputs/apk/debug/sumi-app-debug.apk
+          retention-days: 14
