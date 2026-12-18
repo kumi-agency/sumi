@@ -34,6 +34,15 @@ What it does today:
   with a copy button, selectable text.
 - An outline of the headings in the sidebar, following the section being
   read; click a heading to go to it.
+- Find in the document with the system's find bar: Edit > Find > Find…
+  (Command-F), Find Next and Find Previous (Command-G, Shift-Command-G) and
+  Use Selection for Find (Command-E). It searches paragraphs, headings,
+  lists, code blocks and table cells, one block or cell at a time,
+  highlights the matches and scrolls to each one, sideways too in wide code
+  blocks and tables. The text of images is not
+  searched. It keeps up when the file changes on disk or another file of a
+  folder is shown. This finds within the document being read; searching
+  across files is not part of it.
 - Links: `#heading` links scroll to the heading (GitHub-style anchors),
   links to other Markdown files open them in the reader, other files and
   web links open in their own apps.

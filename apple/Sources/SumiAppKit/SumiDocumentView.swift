@@ -9,6 +9,15 @@ import SumiCore
 /// and the copy shortcut work as in any native text view. Row heights are
 /// measured with TextKit 2 and cached per block; during streaming only the
 /// rows that changed are reloaded.
+///
+/// The view supports the standard find bar: it handles
+/// `performTextFinderAction(_:)`, so menu items such as Find (Command-F),
+/// Find Next (Command-G), Find Previous (Shift-Command-G) and Use Selection
+/// for Find (Command-E) work when the view or one of its rows is in the
+/// responder chain. ``performFindAction(_:)`` does the same from code, for
+/// example from a SwiftUI menu. The find bar searches the text of every
+/// row, code block and table cell, highlights the matches and scrolls to
+/// them.
 public final class SumiDocumentView: NSView {
     /// Called when a link is clicked. If `nil`, the system opens the link.
     public var onLinkTap: ((URL) -> Void)?
@@ -35,11 +44,13 @@ public final class SumiDocumentView: NSView {
     public var imageLoader: SumiImageLoader? {
         get { renderer.images.loader }
         set {
+            willChangeText()
             renderer.images.loader = newValue
             renderer.invalidateAll()
             heights.removeAll()
             items = renderer.items(for: blocks)
             tableView.reloadData()
+            didChangeText()
         }
     }
 
@@ -48,10 +59,12 @@ public final class SumiDocumentView: NSView {
         get { renderer.theme }
         set {
             guard newValue != renderer.theme else { return }
+            willChangeText()
             renderer.theme = newValue
             heights.removeAll()
             items = renderer.items(for: blocks)
             tableView.reloadData()
+            didChangeText()
         }
     }
 
@@ -73,6 +86,30 @@ public final class SumiDocumentView: NSView {
     private var heights: [UInt64: (width: CGFloat, height: CGFloat)] = [:]
     private var lastWidth: CGFloat = 0
 
+    // Find: see SumiDocumentView+Find.swift.
+
+    /// Created the first time a find action is validated or performed.
+    lazy var textFinder: NSTextFinder = {
+        let finder = NSTextFinder()
+        finder.client = self
+        finder.findBarContainer = scrollView
+        finder.isIncrementalSearchingEnabled = true
+        finder.incrementalSearchingShouldDimContentView = true
+        return finder
+    }()
+    /// Whether a find action has been performed. From then on the search
+    /// index follows every change of the rows.
+    var isFinding = false
+    /// Guards `searchIndexStorage`, which the text finder may read from a
+    /// background queue during incremental searches.
+    let searchLock = NSLock()
+    var searchIndexStorage: SumiTextIndex?
+    /// The range selected by the find bar, or by the user in a row that
+    /// no longer has the focus, in the search index's string.
+    var findSelection: NSRange?
+    /// The text view that shows `findSelection`.
+    weak var findSelectionView: NSTextView?
+
     public init(frame: NSRect = .zero, theme: SumiTheme = .default) {
         renderer = SumiRenderer(theme: theme)
         super.init(frame: frame)
@@ -92,6 +129,8 @@ public final class SumiDocumentView: NSView {
 
     /// Shows `blocks`, reloading only the rows whose content changed.
     public func setBlocks(_ blocks: [Block]) {
+        willChangeText()
+        defer { didChangeText() }
         self.blocks = blocks
         let old = items
         let new = renderer.items(for: blocks)
@@ -201,6 +240,8 @@ public final class SumiDocumentView: NSView {
     }
 
     private func imageDidLoad(_ url: String) {
+        willChangeText()
+        defer { didChangeText() }
         renderer.invalidateImage(url)
         let old = items
         items = renderer.items(for: blocks)
@@ -315,6 +356,20 @@ extension SumiDocumentView: NSTableViewDataSource, NSTableViewDelegate {
     }
 }
 
+extension SumiDocumentView: NSUserInterfaceValidations {
+    public override func performTextFinderAction(_ sender: Any?) {
+        guard let action = Self.textFinderAction(of: sender) else { return }
+        performFindAction(action)
+    }
+
+    public func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(performTextFinderAction(_:)) {
+            return validateFindAction(item.tag)
+        }
+        return true
+    }
+}
+
 // MARK: - Layout
 
 /// Geometry shared by measuring and drawing a row.
@@ -348,6 +403,17 @@ class SumiRow: NSTableCellView {
         self.theme = theme
         self.inset = inset
         needsLayout = true
+    }
+
+    /// The text view that shows `cell` of the row's search pieces (see
+    /// `SumiTextIndex`), if any.
+    func searchTextView(cell: Int) -> NSTextView? {
+        nil
+    }
+
+    /// The cell of the row's search pieces that `view` shows.
+    func searchCell(of view: NSView) -> Int? {
+        nil
     }
 
     var rowLayout: SumiRowLayout? {
@@ -421,6 +487,14 @@ final class SumiTextRow: SumiRow, NSTextViewDelegate {
         document?.toggle(task)
     }
 
+    override func searchTextView(cell: Int) -> NSTextView? {
+        cell == 0 ? text : nil
+    }
+
+    override func searchCell(of view: NSView) -> Int? {
+        view === text ? 0 : nil
+    }
+
     override func layout() {
         super.layout()
         guard let layout = rowLayout else { return }
@@ -451,7 +525,7 @@ private func sumiHandleLink(_ link: Any, document: SumiDocumentView?) -> Bool {
 
 /// A read-only TextKit 2 text view with no insets, as used by every row.
 private func makeSumiTextView() -> NSTextView {
-    let text = NSTextView(usingTextLayoutManager: true)
+    let text = SumiTextView(usingTextLayoutManager: true)
     text.isEditable = false
     text.isSelectable = true
     text.drawsBackground = false
@@ -480,7 +554,7 @@ final class SumiCodeRow: SumiRow {
     private let language = NSTextField(labelWithString: "")
     private let copyButton = NSButton(title: "Copy", target: nil, action: nil)
     private let scroll = NSScrollView()
-    private let code = NSTextView(usingTextLayoutManager: true)
+    private let code = SumiTextView(usingTextLayoutManager: true)
 
     init() {
         super.init(frame: .zero)
@@ -541,6 +615,14 @@ final class SumiCodeRow: SumiRow {
 
     @objc private func copyCode() {
         if let item { document?.copy(item) }
+    }
+
+    override func searchTextView(cell: Int) -> NSTextView? {
+        cell == 0 ? code : nil
+    }
+
+    override func searchCell(of view: NSView) -> Int? {
+        view === code ? 0 : nil
     }
 }
 
@@ -636,6 +718,17 @@ final class SumiTableRow: SumiRow, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         sumiHandleLink(link, document: document)
+    }
+
+    override func searchTextView(cell: Int) -> NSTextView? {
+        guard let table, cell >= 0, cell < table.rows.count * table.columnCount, cell < cells.count else { return nil }
+        return cells[cell]
+    }
+
+    override func searchCell(of view: NSView) -> Int? {
+        guard let table, let cell = cells.firstIndex(where: { $0 === view }),
+              cell < table.rows.count * table.columnCount else { return nil }
+        return cell
     }
 }
 

@@ -18,6 +18,7 @@ struct SumiReaderApp: App {
             SidebarCommands()
             FolderCommands(library: library)
             ReaderCommands(settings: settings)
+            FindCommands()
         }
 
         // Folder windows, opened with File > Open Folder, by dropping a
