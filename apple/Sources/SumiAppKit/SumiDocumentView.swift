@@ -122,6 +122,42 @@ public final class SumiDocumentView: NSView {
         }
     }
 
+    /// The block of the topmost row that is at least partly visible, or
+    /// `nil` when no rows are shown. A reader can store it to come back to
+    /// the same place, or use it to follow the current section.
+    public var firstVisibleBlockId: UInt64? {
+        let visible = scrollView.documentVisibleRect
+        let row = tableView.row(at: NSPoint(x: visible.midX, y: visible.minY + 0.5))
+        guard row >= 0, row < items.count else { return nil }
+        return items[row].id
+    }
+
+    /// Scrolls so that block `id` is at the top of the view, or as near as
+    /// the document's length allows. For a list or block quote, which have
+    /// no row of their own, this is the row of their first child.
+    ///
+    /// Returns `false`, without scrolling, if the block is not shown.
+    @discardableResult
+    public func scrollToBlock(_ id: UInt64) -> Bool {
+        guard let row = row(showing: id) else { return false }
+        let clip = scrollView.contentView
+        let top = tableView.rect(ofRow: row).minY
+        let bottom = max(0, tableView.frame.height - clip.bounds.height)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(top, bottom)))
+        scrollView.reflectScrolledClipView(clip)
+        return true
+    }
+
+    /// The row that shows block `id`, or the first row after it for a
+    /// container block.
+    private func row(showing id: UInt64) -> Int? {
+        if let row = items.firstIndex(where: { $0.id == id }) { return row }
+        guard let start = blocks.firstIndex(where: { $0.id == id }) else { return nil }
+        var rows: [UInt64: Int] = [:]
+        for (row, item) in items.enumerated() where rows[item.id] == nil { rows[item.id] = row }
+        return blocks[start...].lazy.compactMap { rows[$0.id] }.first
+    }
+
     public override func layout() {
         super.layout()
         let width = rowWidth

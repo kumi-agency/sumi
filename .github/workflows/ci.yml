@@ -84,6 +84,14 @@ jobs:
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet
           xcodebuild build -project SumiDemo.xcodeproj -scheme SumiDemo-macOS \
             -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet
+      - name: SumiApp logic tests
+        run: swift test --package-path app/apple/SumiReaderKit
+      - name: Build SumiApp for macOS
+        working-directory: app/apple
+        run: |
+          xcodegen
+          xcodebuild build -project SumiApp.xcodeproj -scheme SumiApp \
+            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet
 
   size:
     name: Library size with and without highlighting (Android ABIs)

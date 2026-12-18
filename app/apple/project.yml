@@ -1,0 +1,38 @@
+# Generates SumiApp.xcodeproj with XcodeGen (https://github.com/yonaskolb/XcodeGen):
+#   scripts/build-xcframework.sh   # from the repository root, once
+#   cd app/apple && xcodegen && open SumiApp.xcodeproj
+name: SumiApp
+options:
+  bundleIdPrefix: agency.kumi.sumi
+  deploymentTarget:
+    macOS: "13.0"
+packages:
+  Sumi:
+    path: ../..
+  SumiReaderKit:
+    path: SumiReaderKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SumiApp:
+    type: application
+    platform: macOS
+    sources:
+      - Shared
+      - macOS
+    dependencies:
+      - package: Sumi
+        product: SumiCore
+      - package: Sumi
+        product: SumiAppKit
+      - package: SumiReaderKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: agency.kumi.sumi.app
+        PRODUCT_NAME: SumiApp
+        INFOPLIST_FILE: Info-macOS.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_HARDENED_RUNTIME: YES

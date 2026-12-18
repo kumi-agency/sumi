@@ -135,6 +135,37 @@ final class SumiAppKitTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(view.tableView.rect(ofRow: 0).height, 100)
     }
 
+    func testScrollToBlockAndFirstVisibleBlock() throws {
+        let view = makeView()
+        let markdown = (1...40).map { "## Section \($0)\n\n" + String(repeating: "Some text to read. ", count: 40) }
+            .joined(separator: "\n\n")
+        view.setMarkdown(markdown)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.firstVisibleBlockId, view.items.first?.id)
+
+        let toc = parse(markdown: markdown, options: nil).toc
+        let target = toc[20].blockId
+        XCTAssertTrue(view.scrollToBlock(target))
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.firstVisibleBlockId, target)
+
+        XCTAssertTrue(view.scrollToBlock(toc[0].blockId))
+        XCTAssertEqual(view.firstVisibleBlockId, toc[0].blockId)
+        XCTAssertFalse(view.scrollToBlock(12_345))
+    }
+
+    func testScrollToContainerShowsItsFirstChild() throws {
+        let view = makeView()
+        let markdown = String(repeating: "Paragraph.\n\n", count: 80) + "- first\n- second\n\n" + String(repeating: "More.\n\n", count: 80)
+        view.setMarkdown(markdown)
+        view.layoutSubtreeIfNeeded()
+        let list = try XCTUnwrap(view.blocks.first { if case .listBlock = $0.kind { return true } else { return false } })
+        XCTAssertTrue(view.scrollToBlock(list.id))
+        let top = try XCTUnwrap(view.firstVisibleBlockId)
+        let shown = try XCTUnwrap(view.blocks.first { $0.id == top })
+        XCTAssertEqual(shown.text.raw, "first")
+    }
+
     private func markers(in view: NSView) -> [NSTextField] {
         if let field = view as? NSTextField, view.className.contains("SumiMarkerField") { return [field] }
         return view.subviews.flatMap { markers(in: $0) }
