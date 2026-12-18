@@ -20,6 +20,13 @@ What it does today:
 - Opens Markdown files from File > Open, File > Open Recent, Finder (Open
   With, or as the default app for `.md`), the Dock icon, or by dropping them
   on a window. Plain text files open too.
+- Opens folders with File > Open Folder (Shift-Command-O), File > Open
+  Recent Folder, or by dropping a folder on a window. A folder window lists
+  the Markdown files in the folder and its subfolders on the left, the
+  outline of the file being read in the middle and the file on the right.
+  The list follows files being added, renamed and deleted, and each folder
+  remembers which file was read last. Links to other files in the folder
+  open in the same window.
 - Renders with `SumiAppKit`: tables, task lists, images, highlighted code
   with a copy button, selectable text.
 - An outline of the headings in the sidebar, following the section being
@@ -33,18 +40,38 @@ What it does today:
 - View menu and Settings: appearance (system, light or dark), high contrast
   text, and text size (Command-plus, Command-minus, Command-0).
 
-The app is not sandboxed yet, so links and images next to the file work
-without asking for folder access. The Mac App Store build will need the
-sandbox and an "open folder" flow that grants access to a folder.
+### App Sandbox
+
+The app runs in the App Sandbox, as the Mac App Store requires
+([`SumiApp.entitlements`](apple/SumiApp.entitlements)): it can read, and
+never write, only the files and folders the user opens, drops on it or
+chooses, and it can load web images.
+
+- Open Recent and windows that come back after a restart work as before;
+  the system keeps access to those files.
+- Opened folders are saved as security-scoped bookmarks, so Open Recent
+  Folder and folder windows restored after a restart can read them again.
+- A file opened on its own gives no access to the files next to it. When
+  such a document shows images or links to files the app may not read, a
+  bar above it offers to allow access to their folder. The folder chosen
+  there is also saved as a bookmark, so the images show right away the next
+  time, in any document inside it. Inside a folder window everything in
+  the folder is readable from the start.
+
+CI checks that the built app is signed with exactly these entitlements and
+starts inside its sandbox container
+([`scripts/check-sandbox.sh`](apple/scripts/check-sandbox.sh)). Local builds
+are signed to run locally; a release build signs with a team.
 
 ## Layout
 
 | Path | Contents |
 | :--- | :--- |
 | `apple/project.yml` | XcodeGen project for the app. |
-| `apple/Shared` | SwiftUI code meant to be shared with iOS and iPadOS: the document type, the document model and file watching, the outline. |
-| `apple/macOS` | The macOS app: windows, the Sumi view, menus and settings. |
-| `apple/SumiReaderKit` | Logic that draws nothing (decoding files, resolving links and images, heading anchors, reading positions), tested with `swift test --package-path app/apple/SumiReaderKit`. |
+| `apple/Shared` | SwiftUI code meant to be shared with iOS and iPadOS: the document type, the document and folder models, file and folder watching, the outline and the file list. |
+| `apple/macOS` | The macOS app: windows, the Sumi view, menus, settings, and the folders the user gave access to. |
+| `apple/SumiReaderKit` | Logic that draws nothing (decoding files, resolving links and images, heading anchors, reading positions, listing folders, folder bookmarks and access), tested with `swift test --package-path app/apple/SumiReaderKit`. |
+| `apple/SumiApp.entitlements` | The App Sandbox entitlements. |
 
 
 ## How the app sits in this repository

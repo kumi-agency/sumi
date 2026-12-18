@@ -91,7 +91,9 @@ jobs:
         run: |
           xcodegen
           xcodebuild build -project SumiApp.xcodeproj -scheme SumiApp \
-            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet
+            -destination 'platform=macOS' -configuration Debug -derivedDataPath build/DerivedData -quiet
+      - name: Check that SumiApp runs in the App Sandbox
+        run: app/apple/scripts/check-sandbox.sh app/apple/build/DerivedData/Build/Products/Debug/SumiApp.app
 
   size:
     name: Library size with and without highlighting (Android ABIs)

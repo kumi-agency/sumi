@@ -35,4 +35,7 @@ targets:
         PRODUCT_NAME: SumiApp
         INFOPLIST_FILE: Info-macOS.plist
         GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: SumiApp.entitlements
+        # Signed to run locally; a release build signs with a team instead.
+        CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: YES

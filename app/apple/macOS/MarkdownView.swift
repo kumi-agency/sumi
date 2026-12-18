@@ -4,22 +4,21 @@ import SumiCore
 import SumiReaderKit
 import SwiftUI
 
-/// A request to scroll a block to the top. A new `serial` scrolls again even
-/// to the same block.
-struct ScrollRequest: Equatable {
-    var blockId: UInt64
-    var serial: Int
-}
-
 /// The document, drawn by Sumi's AppKit view.
 struct MarkdownView: NSViewRepresentable {
     var blocks: [Block]
     var theme: SumiTheme
     var documentURL: URL?
+    /// A new value loads the images again, after the app got access to more
+    /// files.
+    var accessGeneration: Int
+    var access: FolderAccess
     var scrollRequest: ScrollRequest?
     var onLinkTap: (URL) -> Void
     /// Called with the block at the top of the view when it changes.
     var onTopBlockChange: (UInt64?) -> Void
+    /// Called with a file next to the document that the app may not read.
+    var onResourceDenied: (URL) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -28,8 +27,6 @@ struct MarkdownView: NSViewRepresentable {
     func makeNSView(context: Context) -> SumiDocumentView {
         let view = SumiDocumentView(theme: theme)
         view.contentInset = NSEdgeInsets(top: 16, left: 32, bottom: 32, right: 32)
-        let documentURL = self.documentURL
-        view.imageLoader = { url in await ImageLoading.image(at: url, documentURL: documentURL) }
         context.coordinator.attach(view)
         update(view, coordinator: context.coordinator)
         return view
@@ -41,8 +38,21 @@ struct MarkdownView: NSViewRepresentable {
 
     private func update(_ view: SumiDocumentView, coordinator: Coordinator) {
         coordinator.onTopBlockChange = onTopBlockChange
+        coordinator.onResourceDenied = onResourceDenied
         view.onLinkTap = onLinkTap
         view.theme = theme
+        let loaderKey = Coordinator.LoaderKey(documentURL: documentURL, generation: accessGeneration)
+        if coordinator.loaderKey != loaderKey {
+            coordinator.loaderKey = loaderKey
+            // Setting a loader forgets the images loaded before.
+            let documentURL = self.documentURL
+            let access = self.access
+            view.imageLoader = { [weak coordinator] url in
+                await ImageLoading.image(at: url, documentURL: documentURL, access: access) { denied in
+                    coordinator?.onResourceDenied?(denied)
+                }
+            }
+        }
         if view.blocks != blocks {
             view.setBlocks(blocks)
         }
@@ -59,8 +69,15 @@ struct MarkdownView: NSViewRepresentable {
     }
 
     final class Coordinator {
+        struct LoaderKey: Equatable {
+            var documentURL: URL?
+            var generation: Int
+        }
+
         var lastRequest: ScrollRequest?
+        var loaderKey: LoaderKey?
         var onTopBlockChange: ((UInt64?) -> Void)?
+        var onResourceDenied: ((URL) -> Void)?
         private weak var view: SumiDocumentView?
         private var lastTop: UInt64?
         private var observer: NSObjectProtocol?
@@ -80,7 +97,10 @@ struct MarkdownView: NSViewRepresentable {
             let top = view?.firstVisibleBlockId
             guard top != lastTop else { return }
             lastTop = top
-            onTopBlockChange?(top)
+            // Not during a SwiftUI update, which may have moved the view.
+            DispatchQueue.main.async { [weak self] in
+                self?.onTopBlockChange?(top)
+            }
         }
 
         deinit {
@@ -91,10 +111,19 @@ struct MarkdownView: NSViewRepresentable {
 
 /// Loads the images of a document: files next to it and web images.
 enum ImageLoading {
-    static func image(at url: URL, documentURL: URL?) async -> NSImage? {
+    /// - Parameter denied: called on the main thread when the image is a
+    ///   file that the app may not read.
+    static func image(
+        at url: URL, documentURL: URL?, access: FolderAccess, denied: @escaping (URL) -> Void
+    ) async -> NSImage? {
         guard let resolved = ResourceURL.resolve(url, documentURL: documentURL) else { return nil }
         if resolved.isFileURL {
-            return NSImage(contentsOf: resolved)
+            access.startAccess(covering: resolved)
+            if let image = NSImage(contentsOf: resolved) { return image }
+            if FileAccess.isDenied(resolved) {
+                await MainActor.run { denied(resolved) }
+            }
+            return nil
         }
         if resolved.scheme?.lowercased() == "data" {
             return (try? Data(contentsOf: resolved)).flatMap(NSImage.init(data:))
@@ -102,18 +131,5 @@ enum ImageLoading {
         guard let (data, response) = try? await URLSession.shared.data(from: resolved) else { return nil }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
         return NSImage(data: data)
-    }
-}
-
-/// Opens files in the reader, as File > Open does.
-enum FileOpener {
-    static func open(_ urls: [URL]) {
-        for url in urls {
-            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
-                if let error, (error as? CocoaError)?.code != .userCancelled {
-                    NSApplication.shared.presentError(error)
-                }
-            }
-        }
     }
 }

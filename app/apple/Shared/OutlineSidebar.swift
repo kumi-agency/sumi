@@ -44,3 +44,14 @@ struct OutlineSidebar: View {
         Int(entries.map(\.level).min() ?? 1)
     }
 }
+
+/// The outline of a document, wired to its model.
+struct OutlineColumn: View {
+    @ObservedObject var model: ReaderModel
+
+    var body: some View {
+        OutlineSidebar(entries: model.toc, current: model.currentHeading) { index in
+            model.scroll(to: model.toc[index].blockId)
+        }
+    }
+}
