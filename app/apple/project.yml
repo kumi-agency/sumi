@@ -29,6 +29,8 @@ targets:
       - package: Sumi
         product: SumiAppKit
       - package: SumiReaderKit
+      # The Quick Look preview, embedded in Contents/PlugIns.
+      - target: SumiQuickLook
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: agency.kumi.sumi.app
@@ -39,3 +41,26 @@ targets:
         # Signed to run locally; a release build signs with a team instead.
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: YES
+  SumiQuickLook:
+    type: app-extension
+    platform: macOS
+    sources:
+      - QuickLook
+      - path: Shared/ReaderTheme.swift
+    dependencies:
+      - package: Sumi
+        product: SumiCore
+      - package: Sumi
+        product: SumiAppKit
+      - package: SumiReaderKit
+      - sdk: Quartz.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: agency.kumi.sumi.app.quicklook
+        PRODUCT_NAME: SumiQuickLook
+        INFOPLIST_FILE: Info-QuickLook.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: SumiQuickLook.entitlements
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES

@@ -94,6 +94,8 @@ jobs:
             -destination 'platform=macOS' -configuration Debug -derivedDataPath build/DerivedData -quiet
       - name: Check that SumiApp runs in the App Sandbox
         run: app/apple/scripts/check-sandbox.sh app/apple/build/DerivedData/Build/Products/Debug/SumiApp.app
+      - name: Check the Quick Look extension inside SumiApp
+        run: app/apple/scripts/check-quicklook.sh app/apple/build/DerivedData/Build/Products/Debug/SumiApp.app
 
   size:
     name: Library size with and without highlighting (Android ABIs)

@@ -14,7 +14,7 @@ struct ScrollRequest: Equatable {
 final class ReaderModel: ObservableObject {
     /// How the reader parses: soft breaks as spaces, like a web page, and
     /// highlighted code.
-    static let options = ParseOptions(softBreak: .space, highlightCode: true)
+    static let options = ReaderTheme.parseOptions
     private static let positions = ReadingPositions()
 
     @Published private(set) var blocks: [Block] = []

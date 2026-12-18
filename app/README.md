@@ -39,6 +39,9 @@ What it does today:
 - Remembers where you were in each file.
 - View menu and Settings: appearance (system, light or dark), high contrast
   text, and text size (Command-plus, Command-minus, Command-0).
+- Quick Look: press the space bar on a Markdown file in Finder (or use
+  Quick Look in an Open panel) to see it rendered by Sumi, without opening
+  the app.
 
 ### App Sandbox
 
@@ -63,15 +66,49 @@ starts inside its sandbox container
 ([`scripts/check-sandbox.sh`](apple/scripts/check-sandbox.sh)). Local builds
 are signed to run locally; a release build signs with a team.
 
+### Quick Look
+
+`SumiQuickLook.appex`, embedded in the app's `Contents/PlugIns`, is a Quick
+Look preview extension for `net.daringfireball.markdown` files. It draws the
+file with `SumiAppKit` and the reader's theme, follows the system's light or
+dark mode and its Increase Contrast setting, and uses the default text size
+(the app's own settings live in its sandbox container, which the extension
+cannot read).
+
+The extension runs in its own App Sandbox
+([`SumiQuickLook.entitlements`](apple/SumiQuickLook.entitlements)), with
+read access to the previewed file only and no network:
+
+- It reads at most the first 512 KB of a file. A longer file is cut where a
+  paragraph ends, an open code block is closed, and a line at the end says
+  how much of the file is shown. This keeps a preview within the memory and
+  time Quick Look gives an extension.
+- Images show when they are `data:` URLs or files the extension may read;
+  web images are never loaded, so looking at a file tells no server about
+  it. Images next to the file usually stay hidden, because Quick Look grants
+  access to the file alone.
+- Web and mail links open in their apps; links to other files do nothing.
+
+There is no thumbnail extension yet: Finder keeps showing its own icon or
+text thumbnail for Markdown files.
+
+The extension appears once the app has been opened from a location the
+system indexes, such as Applications; `qlmanage -r` reloads Quick Look
+after a new build. CI checks that the extension is embedded and declared
+correctly, is signed with exactly its entitlements, and can be registered
+([`scripts/check-quicklook.sh`](apple/scripts/check-quicklook.sh)).
+
 ## Layout
 
 | Path | Contents |
 | :--- | :--- |
 | `apple/project.yml` | XcodeGen project for the app. |
-| `apple/Shared` | SwiftUI code meant to be shared with iOS and iPadOS: the document type, the document and folder models, file and folder watching, the outline and the file list. |
+| `apple/Shared` | SwiftUI code meant to be shared with iOS and iPadOS: the document type, the document and folder models, the reader's theme, file and folder watching, the outline and the file list. |
 | `apple/macOS` | The macOS app: windows, the Sumi view, menus, settings, and the folders the user gave access to. |
-| `apple/SumiReaderKit` | Logic that draws nothing (decoding files, resolving links and images, heading anchors, reading positions, listing folders, folder bookmarks and access), tested with `swift test --package-path app/apple/SumiReaderKit`. |
-| `apple/SumiApp.entitlements` | The App Sandbox entitlements. |
+| `apple/SumiReaderKit` | Logic that draws nothing (decoding files, resolving links and images, heading anchors, reading positions, listing folders, folder bookmarks and access, the part of a file a preview shows), tested with `swift test --package-path app/apple/SumiReaderKit`. |
+| `apple/QuickLook` | The Quick Look preview extension. |
+| `apple/SumiApp.entitlements` | The App Sandbox entitlements of the app. |
+| `apple/SumiQuickLook.entitlements` | The App Sandbox entitlements of the Quick Look extension. |
 
 
 ## How the app sits in this repository

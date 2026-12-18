@@ -20,7 +20,7 @@ final class ReaderSettings: ObservableObject {
     }
 
     static let textSizes: ClosedRange<Double> = 10...32
-    static let defaultTextSize: Double = 15
+    static let defaultTextSize = ReaderTheme.defaultTextSize
 
     /// Light, dark or following the system.
     @Published var appearance: Appearance {
@@ -89,14 +89,6 @@ final class ReaderSettings: ObservableObject {
     }
 
     private func updateTheme() {
-        // Both themes use colors that follow the appearance, so the window
-        // background and the text always match.
-        var theme = highContrast ? SumiTheme.highContrast : SumiTheme.default
-        let size = CGFloat(textSize)
-        theme.bodyFont = .systemFont(ofSize: size)
-        theme.codeFont = .monospacedSystemFont(ofSize: size * 0.9, weight: .regular)
-        theme.lineSpacing = max(2, size * 0.25)
-        theme.blockSpacing = max(8, size * 0.7)
-        self.theme = theme
+        theme = ReaderTheme.make(highContrast: highContrast, textSize: textSize)
     }
 }

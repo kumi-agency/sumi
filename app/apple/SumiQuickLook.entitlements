@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- App extensions in the Mac App Store run in the App Sandbox too. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Read only, as in Xcode's Quick Look template. Quick Look itself
+	     gives the extension access to the file being previewed. No network:
+	     previews load no web images. -->
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
+</dict>
+</plist>
