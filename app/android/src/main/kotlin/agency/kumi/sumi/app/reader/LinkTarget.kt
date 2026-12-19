@@ -7,10 +7,10 @@ sealed interface LinkTarget {
 
     /**
      * Another file, by a path relative to the document (or an absolute path
-     * of a `file:` URL), percent decoded, with the link's fragment if it has
-     * one.
+     * of a `file:` URL, then [fromFileUrl] is set), percent decoded, with
+     * the link's fragment if it has one.
      */
-    data class File(val path: String, val fragment: String?) : LinkTarget {
+    data class File(val path: String, val fragment: String?, val fromFileUrl: Boolean = false) : LinkTarget {
         /** Whether the link leads to a Markdown file, which the reader would open itself. */
         val isMarkdown: Boolean get() = MarkdownFiles.isMarkdown(path)
     }
@@ -41,7 +41,7 @@ sealed interface LinkTarget {
                 if (match != null || hash != 0 || fragment.isNullOrEmpty()) return null
                 return Heading(fragment)
             }
-            return File(PercentDecoding.decode(path) ?: path, fragment?.takeIf { it.isNotEmpty() })
+            return File(PercentDecoding.decode(path) ?: path, fragment?.takeIf { it.isNotEmpty() }, fromFileUrl = match != null)
         }
     }
 }

@@ -1,5 +1,8 @@
 package agency.kumi.sumi.app
 
+import agency.kumi.sumi.app.reader.FileLinkResult
+import agency.kumi.sumi.app.reader.LinkTarget
+import agency.kumi.sumi.app.reader.OpenRequest
 import agency.kumi.sumi.app.reader.RecentFile
 import agency.kumi.sumi.app.reader.RecentFiles
 import agency.kumi.sumi.app.ui.pickerTypes
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -23,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,7 +42,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** The app as a whole: opening files in its ways, the outline and recent files. */
+/** The app as a whole: opening files and folders in its ways, the outline and recent files. */
 @RunWith(AndroidJUnit4::class)
 class ReaderAppTest {
     @get:Rule
@@ -211,6 +216,206 @@ class ReaderAppTest {
             waitFor(string(R.string.error_not_found))
             compose.onNodeWithText("gone.md").assertDoesNotExist()
             assertTrue(recents.list().isEmpty())
+        }
+    }
+
+    // Folders
+
+    private val recentFolders: RecentFiles
+        get() = RecentFiles(
+            context.getSharedPreferences(ReaderViewModel.PREFS, Context.MODE_PRIVATE),
+            key = RecentFiles.FOLDERS,
+        )
+
+    /** A folder "Notes" with a README, a guide in a subfolder, an image and a file that is not Markdown. */
+    private fun makeFolder(): File {
+        val top = folder.newFolder("Notes")
+        File(top, "README.md").writeText("# Readme\n\nWelcome to the notes.\n")
+        File(top, "guide").mkdirs()
+        File(top, "guide/intro.md").writeText(
+            buildString {
+                append("# Intro\n\nIntro text.\n\n")
+                repeat(80) { append("Filler paragraph $it.\n\n") }
+                append("## Setup\n\nSetup text.\n")
+            },
+        )
+        File(top, "images").mkdirs()
+        File(top, "images/dot.png").writeBytes(byteArrayOf(1, 2, 3))
+        File(top, "todo.txt").writeText("Not Markdown.")
+        TestDocumentsProvider.register(context, top)
+        return top
+    }
+
+    /** Taps Open folder on the home screen and picks the folder of [TestDocumentsProvider]. */
+    private fun pickFolder(scenario: ActivityScenario<MainActivity>) {
+        compose.onNodeWithText(string(R.string.open_folder), useUnmergedTree = true).performClick()
+        scenario.onActivity { activity ->
+            val shadow = shadowOf(activity)
+            val request = shadow.nextStartedActivityForResult
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, request.intent.action)
+            shadow.receiveResult(request.intent, Activity.RESULT_OK, Intent().setData(TestDocumentsProvider.treeUri))
+        }
+    }
+
+    /** [waitFor], saying what the app was doing when [text] does not show. */
+    private fun waitFor(scenario: ActivityScenario<MainActivity>, text: String) {
+        try {
+            waitFor(text)
+        } catch (e: AssertionError) {
+            val model = viewModel(scenario)
+            val message = model.message?.let { context.resources.getResourceEntryName(it.text) }
+            throw AssertionError(
+                "${e.message}; message $message, loading ${model.isLoading}, document ${model.document?.title}, " +
+                    "folder file ${model.folderFile}",
+                e,
+            )
+        }
+    }
+
+    private fun viewModel(scenario: ActivityScenario<MainActivity>): ReaderViewModel {
+        var model: ReaderViewModel? = null
+        scenario.onActivity { model = ViewModelProvider(it)[ReaderViewModel::class.java] }
+        return model!!
+    }
+
+    private fun followLink(scenario: ActivityScenario<MainActivity>, path: String, fragment: String? = null): FileLinkResult {
+        val model = viewModel(scenario)
+        var result: FileLinkResult? = null
+        scenario.onActivity { result = model.openLinkedFile(LinkTarget.File(path, fragment)) }
+        return result!!
+    }
+
+    @Test
+    fun opensAFolderAndReadsItsFiles() {
+        makeFolder()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            pickFolder(scenario)
+            waitFor(scenario, "README.md")
+            compose.onNodeWithText("Notes").assertIsDisplayed()
+            compose.onNodeWithText("todo.txt").assertDoesNotExist()
+            compose.onNodeWithText("images").assertDoesNotExist()
+            compose.onNodeWithText("intro.md").assertDoesNotExist()
+
+            compose.onNodeWithText("guide").performClick()
+            waitFor(scenario, "intro.md")
+            compose.onNodeWithText("intro.md").performClick()
+            waitFor(scenario, "Intro text.")
+
+            // Links to other Markdown files of the folder open them, at their heading.
+            assertEquals(FileLinkResult.OPENED, followLink(scenario, "../README.md"))
+            waitFor(scenario, "Welcome to the notes.")
+            assertEquals(FileLinkResult.OPENED, followLink(scenario, "guide/intro.md", "setup"))
+            waitFor(scenario, "Setup text.")
+            compose.onNodeWithText("Setup text.").assertIsDisplayed()
+            compose.onNodeWithText("Intro text.").assertDoesNotExist()
+            assertEquals(FileLinkResult.SAME_FILE, followLink(scenario, "intro.md", "intro"))
+            assertEquals(FileLinkResult.NOT_FOUND, followLink(scenario, "missing.md"))
+            assertEquals(FileLinkResult.NOT_FOUND, followLink(scenario, "../../outside.md"))
+            assertEquals(FileLinkResult.NOT_MARKDOWN, followLink(scenario, "../todo.txt"))
+
+            // Images next to a file are found in the folder.
+            val model = viewModel(scenario)
+            scenario.onActivity {
+                val images = model.localImages(model.document!!)!!
+                assertEquals(TestDocumentsProvider.documentUri("images/dot.png"), images.uri("../images/dot.png"))
+            }
+
+            // Back goes to the list, with the file read last marked, then home.
+            compose.onNodeWithContentDescription(string(R.string.back)).performClick()
+            waitForTag("file-tree")
+            compose.onNodeWithTag("folder-row-guide/intro.md").assertIsSelected()
+            compose.onNodeWithContentDescription(string(R.string.close_folder)).performClick()
+            waitFor(string(R.string.recent_folders))
+            assertEquals(listOf(TestDocumentsProvider.treeUri.toString()), recentFolders.list().map { it.uri })
+            // Files of a folder are not recent files of their own.
+            assertTrue(recents.list().isEmpty())
+
+            compose.onNodeWithText("Notes").performClick()
+            waitForTag("folder-row-guide/intro.md")
+            compose.onNodeWithTag("folder-row-guide/intro.md").assertIsSelected()
+        }
+    }
+
+    @Test
+    fun anotherFileReplacesTheOneBeingRead() {
+        val second = file("second.md", "# Second\n\nSecond text.\n")
+        ActivityScenario.launch<MainActivity>(viewIntent(file("first.md", "# First\n\nFirst text.\n"))).use { scenario ->
+            waitFor("First text.")
+            val model = viewModel(scenario)
+            scenario.onActivity { model.open(agency.kumi.sumi.app.reader.OpenRequest.Document(second), fromOtherApp = true) }
+            waitFor(scenario, "Second text.")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1300dp-h800dp")
+    fun veryWideScreensShowTheFilesTheOutlineAndTheText() {
+        makeFolder()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            pickFolder(scenario)
+            waitFor(scenario, "Welcome to the notes.")
+            compose.onNodeWithText("guide").performClick()
+            waitFor(scenario, "intro.md")
+            compose.onNodeWithText("intro.md").performClick()
+            waitFor(scenario, "Intro text.")
+            compose.onNodeWithTag("outline-0").assertIsDisplayed()
+            compose.onNodeWithContentDescription(string(R.string.contents)).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aFileOfTheFolderOpensAfterGoingBackToTheList() {
+        makeFolder()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            pickFolder(scenario)
+            waitFor(scenario, "README.md")
+            compose.onNodeWithText("README.md").performClick()
+            waitFor(scenario, "Welcome to the notes.")
+            compose.onNodeWithContentDescription(string(R.string.back)).performClick()
+            waitForTag("file-tree")
+            compose.onNodeWithText("guide").performClick()
+            waitFor(scenario, "intro.md")
+            compose.onNodeWithText("intro.md").performClick()
+            waitFor(scenario, "Intro text.")
+        }
+    }
+
+    @Test
+    fun filesOpenedOnTheirOwnDoNotFollowLinksToOtherFiles() {
+        ActivityScenario.launch<MainActivity>(viewIntent(file("alone.md", "# Alone\n\nAlone text.\n"))).use { scenario ->
+            waitFor(scenario, "Alone text.")
+            assertEquals(FileLinkResult.UNSUPPORTED, followLink(scenario, "other.md"))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h700dp")
+    fun wideScreensShowTheFileListBesideTheFile() {
+        makeFolder()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            pickFolder(scenario)
+            // The README is shown at once.
+            waitFor(scenario, "Welcome to the notes.")
+            compose.onNodeWithTag("folder-row-README.md").assertIsSelected()
+            compose.onNodeWithText("guide").performClick()
+            waitFor(scenario, "intro.md")
+            compose.onNodeWithText("intro.md").performClick()
+            waitFor(scenario, "Intro text.")
+            compose.onNodeWithTag("folder-row-guide/intro.md").assertIsSelected()
+            compose.onNodeWithTag("file-tree").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aRecentFolderThatIsGoneIsDropped() {
+        val top = makeFolder()
+        recentFolders.add(RecentFile(TestDocumentsProvider.treeUri.toString(), "Notes", System.currentTimeMillis()))
+        top.deleteRecursively()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithText("Notes").performClick()
+            waitFor(string(R.string.error_folder_not_found))
+            compose.onNodeWithText("Notes").assertDoesNotExist()
+            assertTrue(recentFolders.list().isEmpty())
         }
     }
 }

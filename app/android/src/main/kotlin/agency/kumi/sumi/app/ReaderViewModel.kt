@@ -3,6 +3,15 @@ package agency.kumi.sumi.app
 import agency.kumi.sumi.app.reader.DocumentLoader
 import agency.kumi.sumi.app.reader.DocumentLoader.Failure
 import agency.kumi.sumi.app.reader.DocumentLoader.LoadException
+import agency.kumi.sumi.app.reader.FileLinkResult
+import agency.kumi.sumi.app.reader.FolderLoader
+import agency.kumi.sumi.app.reader.FolderNode
+import agency.kumi.sumi.app.reader.FolderPaths
+import agency.kumi.sumi.app.reader.FolderSelections
+import agency.kumi.sumi.app.reader.LinkTarget
+import agency.kumi.sumi.app.reader.LocalImages
+import agency.kumi.sumi.app.reader.MarkdownFiles
+import agency.kumi.sumi.app.reader.OpenFolder
 import agency.kumi.sumi.app.reader.OpenRequest
 import agency.kumi.sumi.app.reader.ReaderDocument
 import agency.kumi.sumi.app.reader.ReadingPositions
@@ -30,28 +39,46 @@ import kotlinx.coroutines.withContext
 data class ReaderMessage(@StringRes val text: Int, val id: Long)
 
 /**
- * The reader's state: the document being read, if any, and the recent
- * files. It outlives configuration changes; after the process is stopped the
- * open file is read again from its URI.
+ * The reader's state: the folder and the document being read, if any, and
+ * the recent files and folders. It outlives configuration changes; after
+ * the process is stopped the open folder and file are read again from their
+ * URIs.
  */
 class ReaderViewModel(application: Application, private val savedState: SavedStateHandle) :
     AndroidViewModel(application) {
     private val resolver = application.contentResolver
     private val prefs = application.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val recents = RecentFiles(prefs)
+    private val folders = RecentFiles(prefs, limit = 10, key = RecentFiles.FOLDERS)
     private val positions = ReadingPositions(prefs)
+    private val selections = FolderSelections(prefs)
     private val loader = DocumentLoader(resolver)
+    private val folderLoader = FolderLoader(resolver)
     private val untitled = application.getString(R.string.untitled)
     private val sharedText = application.getString(R.string.shared_text)
 
     var recentFiles: List<RecentFile> by mutableStateOf(recents.list())
         private set
 
-    /** The document being read, or `null` on the home screen. */
+    var recentFolders: List<RecentFile> by mutableStateOf(folders.list())
+        private set
+
+    /** The folder being read, or `null`. */
+    var folder: OpenFolder? by mutableStateOf(null)
+        private set
+
+    /**
+     * The document id of the file of [folder] being read or last read
+     * there, which the file list marks; `null` when none was.
+     */
+    var folderFile: String? by mutableStateOf(null)
+        private set
+
+    /** The document being read, or `null` on the home screen and in a folder's file list. */
     var document: ReaderDocument? by mutableStateOf(null)
         private set
 
-    /** Whether a file is being read. */
+    /** Whether a file or a folder is being read. */
     var isLoading: Boolean by mutableStateOf(false)
         private set
 
@@ -64,6 +91,7 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
 
     private var started = false
     private var loadJob: Job? = null
+    private var folderJob: Job? = null
     private var messageCount = 0L
 
     /**
@@ -75,7 +103,10 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         if (started) return
         started = true
         val savedUri = savedState.get<String>(KEY_URI)
+        val savedFolder = savedState.get<String>(KEY_FOLDER)
         when {
+            restored && savedFolder != null ->
+                openFolder(Uri.parse(savedFolder), fromRecents = false, reopen = savedState.get<String>(KEY_FOLDER_FILE))
             restored && savedUri != null -> load(Uri.parse(savedUri), addToRecents = false, fromRecents = false)
             request != null -> open(request, fromOtherApp = true)
         }
@@ -83,6 +114,7 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
 
     /** Opens what another app asked for. */
     fun open(request: OpenRequest, fromOtherApp: Boolean) {
+        leaveFolder()
         setFromOtherApp(fromOtherApp)
         when (request) {
             is OpenRequest.Document -> {
@@ -95,12 +127,14 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
 
     /** Opens a file chosen in the system's file picker. */
     fun openPicked(uri: Uri) {
+        leaveFolder()
         setFromOtherApp(false)
         keepAccess(uri)
         load(uri, addToRecents = true, fromRecents = false)
     }
 
     fun openRecent(file: RecentFile) {
+        leaveFolder()
         setFromOtherApp(false)
         load(Uri.parse(file.uri), addToRecents = true, fromRecents = true)
     }
@@ -111,13 +145,89 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         recentFiles = recents.list()
     }
 
-    /** Back to the home screen. */
+    /** Opens a folder chosen in the system's folder picker. */
+    fun openPickedFolder(uri: Uri) {
+        keepAccess(uri)
+        openFolder(uri, fromRecents = false, reopen = null)
+    }
+
+    fun openRecentFolder(folder: RecentFile) {
+        openFolder(Uri.parse(folder.uri), fromRecents = true, reopen = null)
+    }
+
+    fun removeRecentFolder(folder: RecentFile) {
+        folders.remove(folder.uri)
+        letGoFolder(folder.uri)
+        recentFolders = folders.list()
+    }
+
+    /** Shows a file of the open folder, at the heading of [fragment] if given. */
+    fun openFolderFile(node: FolderNode, fragment: String? = null) {
+        val open = folder ?: return
+        folderFile = node.documentId
+        load(
+            open.documentUri(node),
+            addToRecents = false,
+            fromRecents = false,
+            title = node.name,
+            path = node.path,
+            fragment = fragment,
+        )
+    }
+
+    /** Lists the open folder again, for files that were added, renamed or deleted. */
+    fun refreshFolder() {
+        val open = folder ?: return
+        folderJob?.cancel()
+        folderJob = viewModelScope.launch {
+            val listed = try {
+                withContext(Dispatchers.IO) { folderLoader.load(open.uri, untitled) }
+            } catch (e: LoadException) {
+                // Keep showing what was listed before.
+                return@launch
+            }
+            if (folder === open && listed.listing != open.listing) folder = listed
+        }
+    }
+
+    /**
+     * Follows a link from the document being read to another file: a
+     * Markdown file of the open folder opens in its place.
+     */
+    fun openLinkedFile(target: LinkTarget.File): FileLinkResult {
+        val open = folder ?: return FileLinkResult.UNSUPPORTED
+        val from = document?.path ?: return FileLinkResult.UNSUPPORTED
+        if (target.fromFileUrl) return FileLinkResult.UNSUPPORTED
+        val path = FolderPaths.resolve(from, target.path) ?: return FileLinkResult.NOT_FOUND
+        val node = open.listing.fileAt(path)
+            ?: return if (MarkdownFiles.isMarkdown(path)) FileLinkResult.NOT_FOUND else FileLinkResult.NOT_MARKDOWN
+        if (node.path == from) return FileLinkResult.SAME_FILE
+        openFolderFile(node, target.fragment)
+        return FileLinkResult.OPENED
+    }
+
+    /** Images next to [document] in the open folder; `null` for a file opened on its own. */
+    fun localImages(document: ReaderDocument): LocalImages? {
+        val open = folder ?: return null
+        val from = document.path ?: return null
+        val key = document.key ?: return null
+        return LocalImages(key) { url -> imageUri(open, from, url) }
+    }
+
+    /** Back to the home screen, or from a file of a folder to the folder's file list. */
     fun close() {
         loadJob?.cancel()
         isLoading = false
         document = null
         savedState.remove<String>(KEY_URI)
+        savedState.remove<String>(KEY_FOLDER_FILE)
         setFromOtherApp(false)
+    }
+
+    /** Closes the folder, back to the home screen. */
+    fun closeFolder() {
+        leaveFolder()
+        close()
     }
 
     /** Saves where [document] is being read: the block at the top of the screen. */
@@ -126,8 +236,9 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         positions.setPosition(key, block)
     }
 
-    /** Reads the open file again, for when it changed while the app was in the background. */
+    /** Reads the open file and folder again, for when they changed while the app was in the background. */
     fun reload() {
+        if (folderJob?.isActive != true) refreshFolder()
         val current = document ?: return
         val key = current.key ?: return
         if (isLoading) return
@@ -140,25 +251,44 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
             }
             if (file.text == current.markdown || document !== current) return@launch
             val reloaded = withContext(Dispatchers.Default) {
-                ReaderDocument.from(key, current.title, file.text)
+                ReaderDocument.from(key, current.title, file.text, path = current.path)
             }
             if (document === current) document = reloaded
         }
     }
 
-    private fun load(uri: Uri, addToRecents: Boolean, fromRecents: Boolean) {
+    /**
+     * Reads the file [uri]. [title] and [path] are given for a file of the
+     * open folder, with the heading of [fragment] when a link leads there.
+     */
+    private fun load(
+        uri: Uri,
+        addToRecents: Boolean,
+        fromRecents: Boolean,
+        title: String? = null,
+        path: String? = null,
+        fragment: String? = null,
+    ) {
         loadJob?.cancel()
         isLoading = true
         val key = uri.toString()
+        val inFolder = folder
         loadJob = viewModelScope.launch {
             try {
                 val file = withContext(Dispatchers.IO) { loader.load(uri) }
-                val title = file.name ?: untitled
+                val name = title ?: file.name ?: untitled
                 val saved = positions.position(key)
-                val parsed = withContext(Dispatchers.Default) { ReaderDocument.from(key, title, file.text, saved) }
+                val parsed = withContext(Dispatchers.Default) {
+                    ReaderDocument.from(key, name, file.text, saved, path = path, fragment = fragment)
+                }
                 document = parsed
                 savedState[KEY_URI] = key
-                if (addToRecents) rememberRecent(RecentFile(key, title, System.currentTimeMillis()))
+                if (inFolder != null) {
+                    val id = folderFile
+                    savedState[KEY_FOLDER_FILE] = id
+                    selections.setFile(inFolder.key, id)
+                }
+                if (addToRecents) rememberRecent(RecentFile(key, name, System.currentTimeMillis()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: LoadException) {
@@ -178,6 +308,8 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
                     letGo(key)
                     recentFiles = recents.list()
                 }
+                // A file of the folder that is gone: list the folder again.
+                if (inFolder != null && e.failure == Failure.NOT_FOUND) refreshFolder()
             } catch (e: Exception) {
                 show(R.string.error_unreadable)
             } finally {
@@ -186,7 +318,77 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         }
     }
 
+    /**
+     * Lists the folder [tree] and shows it. [reopen] is the file to show
+     * again, when the activity comes back from saved state.
+     */
+    private fun openFolder(tree: Uri, fromRecents: Boolean, reopen: String?) {
+        loadJob?.cancel()
+        folderJob?.cancel()
+        setFromOtherApp(false)
+        document = null
+        folder = null
+        folderFile = null
+        savedState.remove<String>(KEY_URI)
+        savedState.remove<String>(KEY_FOLDER_FILE)
+        savedState.remove<String>(KEY_FOLDER)
+        isLoading = true
+        val key = tree.toString()
+        folderJob = viewModelScope.launch {
+            try {
+                val open = withContext(Dispatchers.IO) { folderLoader.load(tree, untitled) }
+                folder = open
+                savedState[KEY_FOLDER] = key
+                for (dropped in folders.add(RecentFile(key, open.name, System.currentTimeMillis()))) letGoFolder(dropped.uri)
+                recentFolders = folders.list()
+                folderFile = selections.file(key)?.takeIf { open.listing.file(it) != null }
+                isLoading = false
+                open.listing.file(reopen)?.let { openFolderFile(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: LoadException) {
+                isLoading = false
+                show(
+                    when (e.failure) {
+                        Failure.NOT_FOUND -> R.string.error_folder_not_found
+                        Failure.NO_ACCESS -> R.string.error_folder_no_access
+                        else -> R.string.error_folder_unreadable
+                    },
+                )
+                if (fromRecents && (e.failure == Failure.NOT_FOUND || e.failure == Failure.NO_ACCESS)) {
+                    folders.remove(key)
+                    letGoFolder(key)
+                    recentFolders = folders.list()
+                }
+            } catch (e: Exception) {
+                isLoading = false
+                show(R.string.error_folder_unreadable)
+            }
+        }
+    }
+
+    /** Forgets the open folder, when a file is opened on its own. */
+    private fun leaveFolder() {
+        folderJob?.cancel()
+        if (folder == null && savedState.get<String>(KEY_FOLDER) == null) return
+        folder = null
+        folderFile = null
+        document = null
+        savedState.remove<String>(KEY_FOLDER)
+        savedState.remove<String>(KEY_FOLDER_FILE)
+        savedState.remove<String>(KEY_URI)
+    }
+
+    /** The content URI of the image [url], written in the file at [from] in [open]. Blocks. */
+    private fun imageUri(open: OpenFolder, from: String, url: String): Uri? {
+        val target = LinkTarget.parse(url) as? LinkTarget.File ?: return null
+        if (target.fromFileUrl) return null
+        val path = FolderPaths.resolve(from, target.path) ?: return null
+        return open.documentUri(path)
+    }
+
     private fun showText(request: OpenRequest.Text) {
+        leaveFolder()
         loadJob?.cancel()
         isLoading = true
         loadJob = viewModelScope.launch {
@@ -223,6 +425,16 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
 
     private fun letGo(uri: String) {
         if (recents.contains(uri)) return
+        release(uri)
+    }
+
+    private fun letGoFolder(uri: String) {
+        // The open folder keeps its access while it is being read.
+        if (folders.contains(uri) || folder?.key == uri) return
+        release(uri)
+    }
+
+    private fun release(uri: String) {
         try {
             resolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (e: SecurityException) {
@@ -244,6 +456,8 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         /** The shared preferences of recent files and reading positions. */
         const val PREFS = "reader"
         private const val KEY_URI = "uri"
+        private const val KEY_FOLDER = "folder"
+        private const val KEY_FOLDER_FILE = "folderFile"
         private const val KEY_FROM_OTHER_APP = "fromOtherApp"
     }
 }

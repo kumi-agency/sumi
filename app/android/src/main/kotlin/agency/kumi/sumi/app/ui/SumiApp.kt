@@ -7,6 +7,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,7 +20,7 @@ import androidx.compose.ui.platform.LocalContext
  */
 val pickerTypes = arrayOf("text/*", "application/octet-stream")
 
-/** The app: the home screen with recent files, or the document being read. */
+/** The app: the home screen with recent files and folders, a folder, or the document being read. */
 @Composable
 fun SumiApp(viewModel: ReaderViewModel) {
     AppTheme {
@@ -29,6 +30,10 @@ fun SumiApp(viewModel: ReaderViewModel) {
             if (uri != null) viewModel.openPicked(uri)
         }
         val openFile = { picker.launch(pickerTypes) }
+        val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) viewModel.openPickedFolder(uri)
+        }
+        val openFolder = { folderPicker.launch(null) }
 
         val message = viewModel.message
         var shownMessage by rememberSaveable { mutableLongStateOf(0L) }
@@ -40,24 +45,48 @@ fun SumiApp(viewModel: ReaderViewModel) {
         }
 
         val document = viewModel.document
-        if (document == null) {
-            HomeScreen(
+        val folder = viewModel.folder
+        when {
+            folder != null -> FolderScreen(
+                folder = folder,
+                selected = viewModel.folderFile,
+                document = document,
+                isLoading = viewModel.isLoading,
+                snackbarHostState = snackbarHostState,
+                onClose = viewModel::closeFolder,
+                onSelect = { viewModel.openFolderFile(it) },
+                onCloseFile = viewModel::close,
+                onRefresh = viewModel::refreshFolder,
+                onOpenFile = openFile,
+                onOpenFolder = openFolder,
+                onSavePosition = viewModel::savePosition,
+                onFileLink = viewModel::openLinkedFile,
+                localImages = remember(document, folder) { document?.let(viewModel::localImages) },
+            )
+            document == null -> HomeScreen(
                 recentFiles = viewModel.recentFiles,
+                recentFolders = viewModel.recentFolders,
                 isLoading = viewModel.isLoading,
                 snackbarHostState = snackbarHostState,
                 onOpenFile = openFile,
+                onOpenFolder = openFolder,
                 onOpenRecent = viewModel::openRecent,
                 onRemoveRecent = viewModel::removeRecent,
+                onOpenRecentFolder = viewModel::openRecentFolder,
+                onRemoveRecentFolder = viewModel::removeRecentFolder,
             )
-        } else {
-            ReaderScreen(
-                document = document,
-                showBack = !viewModel.openedFromOtherApp,
-                snackbarHostState = snackbarHostState,
-                onBack = viewModel::close,
-                onOpenFile = openFile,
-                onSavePosition = viewModel::savePosition,
-            )
+            // A reader of its own for each file; a file read again keeps its reader.
+            else -> key(document.identity) {
+                ReaderScreen(
+                    document = document,
+                    showBack = !viewModel.openedFromOtherApp,
+                    snackbarHostState = snackbarHostState,
+                    onBack = viewModel::close,
+                    onOpenFile = openFile,
+                    onOpenFolder = openFolder,
+                    onSavePosition = viewModel::savePosition,
+                )
+            }
         }
     }
 }

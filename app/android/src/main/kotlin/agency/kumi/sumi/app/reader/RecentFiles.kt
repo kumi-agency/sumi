@@ -5,9 +5,9 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** A file in the list of recent files. */
+/** A file in the list of recent files, or a folder in the list of recent folders. */
 data class RecentFile(
-    /** The content URI the file was opened with. */
+    /** The content URI the file was opened with (a tree URI for a folder). */
     val uri: String,
     /** The file's name, as its app reported it when it was opened. */
     val name: String,
@@ -15,11 +15,15 @@ data class RecentFile(
     val openedAt: Long,
 )
 
-/** The files opened lately, most recent first. */
-class RecentFiles(private val prefs: SharedPreferences, private val limit: Int = 30) {
+/** The files (or, with another [key], folders) opened lately, most recent first. */
+class RecentFiles(
+    private val prefs: SharedPreferences,
+    private val limit: Int = 30,
+    private val key: String = FILES,
+) {
     /** The recent files, most recent first. */
     fun list(): List<RecentFile> {
-        val stored = prefs.getString(KEY, null) ?: return emptyList()
+        val stored = prefs.getString(key, null) ?: return emptyList()
         return try {
             val array = JSONArray(stored)
             (0 until array.length()).mapNotNull { i ->
@@ -55,10 +59,14 @@ class RecentFiles(private val prefs: SharedPreferences, private val limit: Int =
         for (file in files) {
             array.put(JSONObject().put("uri", file.uri).put("name", file.name).put("openedAt", file.openedAt))
         }
-        prefs.edit().putString(KEY, array.toString()).apply()
+        prefs.edit().putString(key, array.toString()).apply()
     }
 
-    private companion object {
-        const val KEY = "recentFiles"
+    companion object {
+        /** Where recent files are kept. */
+        const val FILES = "recentFiles"
+
+        /** Where recent folders are kept. */
+        const val FOLDERS = "recentFolders"
     }
 }

@@ -4,10 +4,22 @@
 
     <string name="open_file">Open file</string>
     <string name="open_file_menu">Open file…</string>
+    <string name="open_folder">Open folder</string>
+    <string name="open_folder_menu">Open folder…</string>
     <string name="recent_files">Recent files</string>
-    <string name="home_empty_title">Open a Markdown file to read it</string>
-    <string name="home_empty_body">Files you open here, or from the Files app and other apps, are listed here.</string>
+    <string name="recent_folders">Folders</string>
+    <string name="home_empty_title">Open a Markdown file or a folder to read it</string>
+    <string name="home_empty_body">Files and folders you open here, and files from the Files app and other apps, are listed here.</string>
     <string name="remove_recent">Remove %1$s from recent files</string>
+    <string name="remove_recent_folder">Remove %1$s from folders</string>
+
+    <string name="close_folder">Close folder</string>
+    <string name="refresh_folder">List files again</string>
+    <string name="folder_empty">This folder has no Markdown files.</string>
+    <string name="folder_truncated">Only the first %1$d files are listed.</string>
+    <string name="folder_choose_file">Choose a file to read.</string>
+    <string name="folder_expanded">Expanded</string>
+    <string name="folder_collapsed">Collapsed</string>
 
     <string name="back">Back</string>
     <string name="contents">Contents</string>
@@ -21,6 +33,9 @@
     <string name="error_too_large">This file is larger than 16 MB, the most SumiApp opens.</string>
     <string name="error_not_text">This file isn’t a text file.</string>
     <string name="error_unreadable">SumiApp couldn’t open this file.</string>
+    <string name="error_folder_not_found">SumiApp couldn’t find this folder. It may have been moved or deleted.</string>
+    <string name="error_folder_no_access">SumiApp can no longer read this folder. Open it again with Open folder.</string>
+    <string name="error_folder_unreadable">SumiApp couldn’t open this folder.</string>
 
     <string name="find">Find in document</string>
     <string name="find_close">Close find</string>
@@ -34,5 +49,7 @@
 
     <string name="heading_not_found">This document has no heading “#%1$s”.</string>
     <string name="link_no_app">No app on this device can open this link.</string>
-    <string name="linked_file_unsupported">SumiApp can’t open links to other files yet.</string>
+    <string name="linked_file_unsupported">SumiApp follows links to other files in folders you open with Open folder.</string>
+    <string name="linked_file_not_found">This folder has no Markdown file “%1$s”.</string>
+    <string name="linked_file_not_markdown">SumiApp opens links to Markdown files only.</string>
 </resources>

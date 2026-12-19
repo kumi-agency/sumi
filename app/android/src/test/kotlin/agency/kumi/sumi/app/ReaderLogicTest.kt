@@ -95,7 +95,7 @@ class ReaderLogicTest {
         assertEquals(LinkTarget.External("mailto:someone@example.com"), LinkTarget.parse("mailto:someone@example.com"))
         assertEquals(LinkTarget.File("other.md", "part"), LinkTarget.parse("other.md#part"))
         assertEquals(LinkTarget.File("docs/a b.md", null), LinkTarget.parse("docs/a%20b.md?x=1"))
-        assertEquals(LinkTarget.File("/tmp/a.md", null), LinkTarget.parse("file:///tmp/a.md"))
+        assertEquals(LinkTarget.File("/tmp/a.md", null, fromFileUrl = true), LinkTarget.parse("file:///tmp/a.md"))
         assertTrue((LinkTarget.parse("../guide.markdown") as LinkTarget.File).isMarkdown)
         assertFalse((LinkTarget.parse("image.png") as LinkTarget.File).isMarkdown)
         assertNull(LinkTarget.parse(""))

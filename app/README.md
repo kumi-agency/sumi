@@ -138,10 +138,24 @@ What it does today:
   picker stay readable after a restart; a file another app opened only
   lends access while the app runs, so when it can no longer be read the
   app says so and drops it from the list.
+- Opens folders with the Open folder button (or Open folder… in the
+  menu), through the system's folder picker. A folder lists the Markdown
+  files in it and its subfolders as a tree, folders first, sorted as file
+  managers sort names; hidden files and folders, `node_modules` and
+  folders without Markdown files are left out, as on macOS, and at most
+  5,000 files are listed. On phones the list is a screen of its own and a
+  file opens over it, Back returning to the list; on screens 840 dp wide or
+  more the list stays beside the file being read (and the outline joins
+  them from 1,200 dp), and the file read last, or else a README or index
+  file, is shown at once. Each folder remembers which file was read last.
+  The list is read again when you come back to the app and with its
+  refresh button. Recent folders are on the home screen and stay readable
+  after a restart; one that is gone or can no longer be read is dropped.
 - Renders with `sumi-compose`: tables, task lists, highlighted code with a
   copy button, selectable text. Images over HTTPS and `data:` images
-  are shown; images next to the file are not, because the app is given the
-  file alone, so they show their alternative text.
+  are shown, and so are images next to a file of an opened folder
+  (`![](images/a.png)`). A file opened on its own gives no access to the
+  files next to it, so its images show their alternative text.
 - Contents: the headings of the file, in a drawer from the toolbar on
   phones and beside the text on screens 840 dp wide or more, marking the
   section being read; tap a heading to go to it.
@@ -155,8 +169,11 @@ What it does today:
   Back or Escape closes it. It keeps up when the file is read again, and
   it finds within the document being read only.
 - Links: `#heading` links go to the heading (GitHub-style anchors, as on
-  macOS), web and mail links open in their apps. Links to other files
-  are not followed yet.
+  macOS), web and mail links open in their apps. In an opened folder,
+  links to other Markdown files of the folder open them in its place, at
+  the linked heading (a link starting with `/` starts at the top of the
+  folder, as on GitHub); files opened on their own do not follow links to
+  other files.
 - Light and dark as the system is, with the wallpaper colors of Android 12
   and later; text sizes follow the system font size.
 - Remembers where you were in each file, and reads the file again when
@@ -164,7 +181,7 @@ What it does today:
 - Files are read up to 16 MB, as UTF-8, UTF-16 with a byte order mark, or
   Windows-1252 when they are not valid UTF-8, like the macOS app.
 
-Not yet on Android: opening folders, links to other files, text size and
+Not yet on Android: links to files that are not Markdown, text size and
 high contrast settings.
 
 The app has no permissions but the network, for web images. CI builds the
@@ -184,8 +201,8 @@ other permission ([`scripts/check-apk.sh`](android/scripts/check-apk.sh)).
 | `apple/SumiApp.entitlements` | The App Sandbox entitlements of the app. |
 | `apple/SumiQuickLook.entitlements` | The App Sandbox entitlements of the Quick Look extension. |
 | `android` | The Android app, a Gradle module (`:sumi-app`) of the build in [`android`](../android), next to the library and the demo. |
-| `android/src/main/kotlin/agency/kumi/sumi/app/reader` | Logic that draws nothing (decoding files, reading them through the content resolver, links, heading anchors, the outline, recent files and reading positions), tested on the JVM and with Robolectric. |
-| `android/src/main/kotlin/agency/kumi/sumi/app/ui` | The Compose screens: home with recent files, the reader, the outline and images. |
+| `android/src/main/kotlin/agency/kumi/sumi/app/reader` | Logic that draws nothing (decoding files, reading them through the content resolver, listing folders, paths and links inside them, heading anchors, the outline, recent files and folders, the file read last in each folder and reading positions), tested on the JVM and with Robolectric. |
+| `android/src/main/kotlin/agency/kumi/sumi/app/ui` | The Compose screens: home with recent files and folders, a folder's file list, the reader, the outline and images. |
 
 
 ## How the app sits in this repository

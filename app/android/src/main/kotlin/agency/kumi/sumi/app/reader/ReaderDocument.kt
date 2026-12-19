@@ -28,8 +28,13 @@ class ReaderDocument private constructor(
     val outline: List<OutlineEntry>,
     private val anchorTitles: List<String>,
     private val anchorRows: List<Int?>,
-    /** The row to show first: where the file was last read. */
+    /** The row to show first: where the file was last read, or the heading a link led to. */
     val initialRow: Int,
+    /**
+     * Where the file is in the folder being read, such as `guide/intro.md`;
+     * `null` for a file opened on its own.
+     */
+    val path: String?,
 ) {
     /** Stays the same when a file is reloaded; shared text is a document of its own. */
     val identity: Any get() = key ?: this
@@ -53,8 +58,19 @@ class ReaderDocument private constructor(
         /** Soft breaks as spaces, like a web page, and highlighted code, as in the macOS app. */
         val parseOptions = ParseOptions(softBreak = SoftBreak.SPACE, highlightCode = true)
 
-        /** Parses [markdown]. [savedBlock] is where the file was last read. */
-        fun from(key: String?, title: String, markdown: String, savedBlock: ULong? = null): ReaderDocument {
+        /**
+         * Parses [markdown]. [savedBlock] is where the file was last read;
+         * [fragment], from a link, is the heading to show first instead.
+         * [path] is where the file is in an opened folder.
+         */
+        fun from(
+            key: String?,
+            title: String,
+            markdown: String,
+            savedBlock: ULong? = null,
+            path: String? = null,
+            fragment: String? = null,
+        ): ReaderDocument {
             val document = parseMarkdown(markdown, parseOptions)
             val items = sumiItems(document.blocks, blockImages = true)
             val rows = HashMap<ULong, Int>(items.size * 2)
@@ -62,9 +78,13 @@ class ReaderDocument private constructor(
             val outline = document.toc.mapNotNull { entry ->
                 rows[entry.blockId]?.let { OutlineEntry(entry.level.toInt(), entry.text, it) }
             }
-            val initialRow = savedBlock
-                ?.let { ReadingPositions.nearest(it, items.map(SumiItem::id)) }
-                ?.let { rows[it] }
+            val anchorTitles = document.toc.map { it.text }
+            val anchorRows = document.toc.map { rows[it.blockId] }
+            val linkedRow = fragment?.let { HeadingAnchor.index(it, anchorTitles) }?.let { anchorRows[it] }
+            val initialRow = linkedRow
+                ?: savedBlock
+                    ?.let { ReadingPositions.nearest(it, items.map(SumiItem::id)) }
+                    ?.let { rows[it] }
                 ?: 0
             return ReaderDocument(
                 key = key,
@@ -73,9 +93,10 @@ class ReaderDocument private constructor(
                 blocks = document.blocks,
                 items = items,
                 outline = outline,
-                anchorTitles = document.toc.map { it.text },
-                anchorRows = document.toc.map { rows[it.blockId] },
+                anchorTitles = anchorTitles,
+                anchorRows = anchorRows,
                 initialRow = initialRow,
+                path = path,
             )
         }
     }

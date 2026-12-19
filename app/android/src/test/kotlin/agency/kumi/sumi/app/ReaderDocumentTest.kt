@@ -71,6 +71,18 @@ class ReaderDocumentTest {
     }
 
     @Test
+    fun aLinkStartsAtItsHeading() {
+        val first = ReaderDocument.from("k", "guide.md", markdown)
+        val saved = first.blockAt(first.outline[1].row)!!
+        val linked = ReaderDocument.from("k", "guide.md", markdown, saved, path = "docs/guide.md", fragment = "quoted-heading")
+        assertEquals(first.outline[2].row, linked.initialRow)
+        assertEquals("docs/guide.md", linked.path)
+        // A fragment with no heading falls back to where the file was left.
+        assertEquals(first.outline[1].row, ReaderDocument.from("k", "guide.md", markdown, saved, fragment = "nowhere").initialRow)
+        assertNull(first.path)
+    }
+
+    @Test
     fun sharedTextIsADocumentOfItsOwn() {
         val a = ReaderDocument.from(null, "Shared", "x")
         val b = ReaderDocument.from(null, "Shared", "x")

@@ -2,8 +2,10 @@ package agency.kumi.sumi.app.ui
 
 import agency.kumi.sumi.app.R
 import agency.kumi.sumi.app.reader.DocumentFind
+import agency.kumi.sumi.app.reader.FileLinkResult
 import agency.kumi.sumi.app.reader.FindPosition
 import agency.kumi.sumi.app.reader.LinkTarget
+import agency.kumi.sumi.app.reader.LocalImages
 import agency.kumi.sumi.app.reader.Outline
 import agency.kumi.sumi.app.reader.ReaderDocument
 import agency.kumi.sumi.compose.SumiDocument
@@ -81,28 +83,35 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Windows at least this wide show the outline beside the document instead of in a drawer. */
-private const val WIDE_LAYOUT_DP = 840
+const val WIDE_LAYOUT_DP = 840
 
 /**
  * The document being read, with its outline: in a drawer on phones, beside
- * the text on wide screens.
+ * the text on wide screens ([outlineBeside]).
+ *
+ * [onFileLink] follows links to other files; [localImages] shows images
+ * next to the document in an opened folder.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(
     document: ReaderDocument,
     showBack: Boolean,
-    snackbarHostState: SnackbarHostState,
+    snackbarHostState: SnackbarHostState?,
     onBack: () -> Unit,
     onOpenFile: () -> Unit,
+    onOpenFolder: () -> Unit,
     onSavePosition: (ReaderDocument, ULong?) -> Unit,
+    onFileLink: (LinkTarget.File) -> FileLinkResult = { FileLinkResult.UNSUPPORTED },
+    localImages: LocalImages? = null,
+    outlineBeside: Boolean = LocalConfiguration.current.screenWidthDp >= WIDE_LAYOUT_DP,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // A new list for each file, so that it starts where the file was left.
     val listState = key(document.identity) { rememberLazyListState(document.initialRow) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
-    val wide = LocalConfiguration.current.screenWidthDp >= WIDE_LAYOUT_DP
+    val wide = outlineBeside
     val hasOutline = document.outline.isNotEmpty()
     val currentHeading by remember(document, listState) {
         derivedStateOf { Outline.currentHeading(document.headingRows, listState.firstVisibleItemIndex) }
@@ -136,23 +145,32 @@ fun ReaderScreen(
     }
 
     fun say(text: String) {
-        scope.launch { snackbarHostState.showSnackbar(text) }
+        val host = snackbarHostState ?: return
+        scope.launch { host.showSnackbar(text) }
+    }
+
+    fun goToHeading(fragment: String) {
+        val row = document.rowForFragment(fragment)
+        if (row != null) {
+            goTo(row)
+        } else {
+            say(context.getString(R.string.heading_not_found, fragment))
+        }
     }
 
     fun followLink(url: String) {
         when (val target = LinkTarget.parse(url)) {
-            is LinkTarget.Heading -> {
-                val row = document.rowForFragment(target.fragment)
-                if (row != null) {
-                    goTo(row)
-                } else {
-                    say(context.getString(R.string.heading_not_found, target.fragment))
-                }
-            }
+            is LinkTarget.Heading -> goToHeading(target.fragment)
             is LinkTarget.External -> {
                 if (!openExternal(context, target.url)) say(context.getString(R.string.link_no_app))
             }
-            is LinkTarget.File -> say(context.getString(R.string.linked_file_unsupported))
+            is LinkTarget.File -> when (onFileLink(target)) {
+                FileLinkResult.OPENED -> Unit
+                FileLinkResult.SAME_FILE -> target.fragment?.let(::goToHeading)
+                FileLinkResult.NOT_FOUND -> say(context.getString(R.string.linked_file_not_found, target.path))
+                FileLinkResult.NOT_MARKDOWN -> say(context.getString(R.string.linked_file_not_markdown))
+                FileLinkResult.UNSUPPORTED -> say(context.getString(R.string.linked_file_unsupported))
+            }
             null -> Unit
         }
     }
@@ -199,10 +217,11 @@ fun ReaderScreen(
                         onFind = find::open,
                         onShowOutline = { scope.launch { drawerState.open() } },
                         onOpenFile = onOpenFile,
+                        onOpenFolder = onOpenFolder,
                     )
                 }
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = { if (snackbarHostState != null) SnackbarHost(snackbarHostState) },
         ) { padding ->
             val direction = LocalLayoutDirection.current
             Row(
@@ -221,6 +240,7 @@ fun ReaderScreen(
                     bottom = padding.calculateBottomPadding(),
                     onLinkTap = ::followLink,
                     findHighlights = findHighlights,
+                    localImages = localImages,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -260,6 +280,7 @@ private fun ReaderTopBar(
     onFind: () -> Unit,
     onShowOutline: () -> Unit,
     onOpenFile: () -> Unit,
+    onOpenFolder: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     TopAppBar(
@@ -292,6 +313,13 @@ private fun ReaderTopBar(
                             onOpenFile()
                         },
                     )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.open_folder_menu)) },
+                        onClick = {
+                            menuOpen = false
+                            onOpenFolder()
+                        },
+                    )
                 }
             }
         },
@@ -306,6 +334,7 @@ private fun DocumentBody(
     bottom: Dp,
     onLinkTap: (String) -> Unit,
     findHighlights: SumiFindHighlights?,
+    localImages: LocalImages?,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
@@ -318,7 +347,7 @@ private fun DocumentBody(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top + 12.dp, bottom = bottom + 32.dp),
             onLinkTap = onLinkTap,
             findHighlights = findHighlights,
-            imageContent = { image, imageModifier -> DocumentImage(image, imageModifier) },
+            imageContent = { image, imageModifier -> DocumentImage(image, imageModifier, localImages) },
         )
     }
 }

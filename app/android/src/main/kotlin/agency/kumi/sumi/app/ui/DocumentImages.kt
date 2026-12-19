@@ -2,8 +2,10 @@ package agency.kumi.sumi.app.ui
 
 import agency.kumi.sumi.app.R
 import agency.kumi.sumi.app.reader.DataUrl
+import agency.kumi.sumi.app.reader.LocalImages
 import agency.kumi.sumi.app.reader.readAtMost
 import agency.kumi.sumi.compose.SumiImage
+import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,17 +47,20 @@ private sealed interface ImageState {
 }
 
 /**
- * An image of a document: web images over HTTPS and `data:` URLs. Images
- * that cannot be shown, including files next to the document, which the
- * app is given no access to, show their alternative text.
+ * An image of a document: web images over HTTPS, `data:` URLs and, for a
+ * document of an opened folder, image files in the folder ([local]).
+ * Images that cannot be shown, including files next to a document opened
+ * on its own, which the app is given no access to, show their alternative
+ * text.
  */
 @Composable
-fun DocumentImage(image: SumiImage, modifier: Modifier) {
+fun DocumentImage(image: SumiImage, modifier: Modifier, local: LocalImages? = null) {
     val density = LocalDensity.current
+    val resolver = LocalContext.current.contentResolver
     val maxWidth = with(density) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }.coerceIn(256, 2048)
-    var state by remember(image.url, maxWidth) { mutableStateOf<ImageState>(ImageState.Loading) }
-    LaunchedEffect(image.url, maxWidth) {
-        val bitmap = DocumentImages.load(image.url, maxWidth)
+    var state by remember(image.url, maxWidth, local) { mutableStateOf<ImageState>(ImageState.Loading) }
+    LaunchedEffect(image.url, maxWidth, local) {
+        val bitmap = DocumentImages.load(image.url, maxWidth, local, resolver)
         state = if (bitmap != null) ImageState.Loaded(bitmap.asImageBitmap()) else ImageState.Failed
     }
     when (val shown = state) {
@@ -93,13 +99,21 @@ object DocumentImages {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
-    /** The image at [url], at most about [maxWidth] pixels wide, or `null` when it cannot be shown. */
-    suspend fun load(url: String, maxWidth: Int): Bitmap? {
-        val key = "$maxWidth $url"
+    /**
+     * The image at [url], at most about [maxWidth] pixels wide, or `null`
+     * when it cannot be shown. [local] finds image files of an opened
+     * folder, read through [resolver].
+     */
+    suspend fun load(url: String, maxWidth: Int, local: LocalImages? = null, resolver: ContentResolver? = null): Bitmap? {
+        val scheme = url.substringBefore(':', "").lowercase()
+        val isLocal = scheme != "https" && scheme != "data"
+        // A relative path means a different image in each document.
+        val key = if (isLocal) "$maxWidth ${local?.base} $url" else "$maxWidth $url"
         cache.get(key)?.let { return it }
         val bitmap = withContext(Dispatchers.IO) {
             try {
-                bytes(url)?.let { decode(it, maxWidth) }
+                val data = if (isLocal) localBytes(url, local, resolver) else bytes(url)
+                data?.let { decode(it, maxWidth) }
             } catch (e: Exception) {
                 null
             } catch (e: OutOfMemoryError) {
@@ -114,6 +128,12 @@ object DocumentImages {
         "https" -> download(url)
         "data" -> DataUrl.bytes(url)
         else -> null
+    }
+
+    private fun localBytes(url: String, local: LocalImages?, resolver: ContentResolver?): ByteArray? {
+        if (local == null || resolver == null) return null
+        val uri = local.uri(url) ?: return null
+        return resolver.openInputStream(uri)?.use { it.readAtMost(MAX_BYTES) }
     }
 
     private fun download(url: String): ByteArray? {
