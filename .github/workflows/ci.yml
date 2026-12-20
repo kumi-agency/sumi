@@ -99,6 +99,50 @@ jobs:
       - name: Check that SumiApp opens folders from Finder and the Dock
         run: app/apple/scripts/check-open-folder.sh app/apple/build/DerivedData/Build/Products/Debug/SumiApp.app
 
+  ios:
+    name: SumiApp for iOS and iPadOS (simulator tests)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-darwin x86_64-apple-darwin
+      - name: Build SumiFFIC.xcframework
+        run: scripts/build-xcframework.sh
+      - name: Pick an iPhone and an iPad simulator
+        id: simulators
+        run: app/apple/scripts/pick-simulators.sh >> "$GITHUB_OUTPUT"
+      - name: SumiUIKit tests on the iPhone simulator
+        run: |
+          xcodebuild test -scheme Sumi-Package -only-testing:SumiUIKitTests \
+            -destination "id=${{ steps.simulators.outputs.iphone }}" -quiet
+      - name: SumiApp logic tests on the iPhone simulator
+        working-directory: app/apple/SumiReaderKit
+        run: |
+          xcodebuild test -scheme SumiReaderKit \
+            -destination "id=${{ steps.simulators.outputs.iphone }}" -quiet
+      - name: SumiApp UI tests on the iPhone and iPad simulators
+        working-directory: app/apple
+        run: |
+          brew install xcodegen
+          xcodegen
+          # One simulator at a time: with both running at once, the runner
+          # was too slow for XCTest to bring the app to the foreground
+          # ("Failed to get background assertion").
+          xcodebuild test -project SumiApp.xcodeproj -scheme SumiApp-iOS -disable-concurrent-destination-testing \
+            -destination "id=${{ steps.simulators.outputs.iphone }}" \
+            -destination "id=${{ steps.simulators.outputs.ipad }}" \
+            -derivedDataPath build/DerivedData-iOS -resultBundlePath build/SumiApp-iOS.xcresult -quiet
+      - name: Show the failed UI tests
+        if: failure()
+        working-directory: app/apple
+        run: xcrun xcresulttool get test-results summary --path build/SumiApp-iOS.xcresult --compact || true
+      - name: Upload the UI test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SumiApp-iOS-test-results
+          path: app/apple/build/SumiApp-iOS.xcresult
+          retention-days: 14
+
   size:
     name: Library size with and without highlighting (Android ABIs)
     runs-on: ubuntu-latest

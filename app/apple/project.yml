@@ -1,11 +1,13 @@
 # Generates SumiApp.xcodeproj with XcodeGen (https://github.com/yonaskolb/XcodeGen):
 #   scripts/build-xcframework.sh   # from the repository root, once
 #   cd app/apple && xcodegen && open SumiApp.xcodeproj
+# Schemes: SumiApp (macOS) and SumiApp-iOS (iPhone and iPad, with its UI tests).
 name: SumiApp
 options:
   bundleIdPrefix: agency.kumi.sumi
   deploymentTarget:
     macOS: "13.0"
+    iOS: "17.0"
 packages:
   Sumi:
     path: ../..
@@ -41,6 +43,7 @@ targets:
         # Signed to run locally; a release build signs with a team instead.
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: YES
+    scheme: {}
   SumiQuickLook:
     type: app-extension
     platform: macOS
@@ -64,3 +67,45 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: YES
         SKIP_INSTALL: YES
+  SumiApp-iOS:
+    type: application
+    platform: iOS
+    sources:
+      - Shared
+      - iOS
+    dependencies:
+      - package: Sumi
+        product: SumiCore
+      - package: Sumi
+        product: SumiUIKit
+      - package: SumiReaderKit
+    settings:
+      base:
+        # The same identifier as the macOS app, so that the two can be one
+        # App Store app.
+        PRODUCT_BUNDLE_IDENTIFIER: agency.kumi.sumi.app
+        PRODUCT_NAME: SumiApp
+        INFOPLIST_FILE: Info-iOS.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # Signed to run in the simulator; a device or release build signs
+        # with a team instead.
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+    scheme:
+      testTargets:
+        - SumiAppUITests-iOS
+  SumiAppUITests-iOS:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - iOSUITests
+    dependencies:
+      - target: SumiApp-iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: agency.kumi.sumi.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual

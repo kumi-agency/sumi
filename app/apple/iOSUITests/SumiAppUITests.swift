@@ -1,0 +1,146 @@
+import UIKit
+import XCTest
+
+/// Drives the app on an iPhone or an iPad simulator. The file picker is
+/// another process, so the tests hand the app a document in its
+/// environment instead (debug builds only).
+final class SumiAppUITests: XCTestCase {
+    private let sectionCount = 12
+
+    /// A document with numbered sections, long enough to scroll.
+    private var document: String {
+        let text = String(repeating: "A sentence that fills part of a line, to make the section long. ", count: 14)
+        return "# Guide\n\n" + (1...sectionCount).map { "## Section \($0)\n\n\(text)\n\n\(text)" }.joined(separator: "\n\n")
+    }
+
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch(document: String? = nil, reset: Bool = true) -> XCUIApplication {
+        let app = XCUIApplication()
+        if reset { app.launchEnvironment["SUMI_UITEST_RESET"] = "1" }
+        if let document {
+            app.launchEnvironment["SUMI_UITEST_DOCUMENT"] = document
+            app.launchEnvironment["SUMI_UITEST_NAME"] = "Guide.md"
+        }
+        app.launch()
+        return app
+    }
+
+    /// The heading's row in the outline, opening the outline first on an
+    /// iPhone.
+    private func outlineRow(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        let row = app.buttons[title]
+        if !isPad {
+            app.buttons["contents"].tap()
+            let bar = app.navigationBars["Contents"]
+            XCTAssertTrue(bar.waitForExistence(timeout: 10), "the outline opens")
+            // The sheet opens at half height; drag it up to show every
+            // heading.
+            if !row.waitForExistence(timeout: 2) { bar.swipeUp() }
+        }
+        // Rows past the end of the list are not there until it scrolls.
+        let list = app.collectionViews.matching(NSPredicate(format: "identifier != 'document'")).firstMatch
+        for _ in 0..<6 where !row.waitForExistence(timeout: 2) {
+            if list.exists { list.swipeUp(velocity: .slow) }
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "\(title) is in the outline:\n\(app.debugDescription)")
+        return row
+    }
+
+    /// Goes to a heading from the outline.
+    private func choose(_ title: String, in app: XCUIApplication) {
+        outlineRow(title, in: app).tap()
+        if !isPad {
+            // Choosing a heading closes the outline.
+            XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 10), "the outline closes")
+        }
+    }
+
+    func testHomeOffersToOpenAFile() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["openFile"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Markdown files you open appear here."].exists)
+    }
+
+    func testShowsADocumentAndGoesToAHeadingFromTheOutline() {
+        let app = launch(document: document)
+        XCTAssertTrue(app.navigationBars["Guide.md"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.collectionViews["document"].waitForExistence(timeout: 10))
+
+        if isPad {
+            // On an iPad the outline is beside the document from the start.
+            XCTAssertTrue(app.buttons["Section 1"].waitForExistence(timeout: 10))
+        }
+        choose("Section 6", in: app)
+
+        // The outline marks the section now at the top of the document.
+        let row = outlineRow("Section 6", in: app)
+        XCTAssertTrue(waitUntil { row.isSelected }, "Section 6 is the current section")
+    }
+
+    func testOpenedFilesAreListedOnTheHomeScreen() {
+        let app = launch(document: document)
+        XCTAssertTrue(app.navigationBars["Guide.md"].waitForExistence(timeout: 20))
+        app.navigationBars["Guide.md"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["openFile"].waitForExistence(timeout: 10))
+        let recent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Guide.md'")).firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 10))
+
+        recent.tap()
+        XCTAssertTrue(app.navigationBars["Guide.md"].waitForExistence(timeout: 10))
+    }
+
+    func testComesBackToWhereTheReaderWas() {
+        var app = launch(document: document)
+        XCTAssertTrue(app.navigationBars["Guide.md"].waitForExistence(timeout: 20))
+        choose("Section 7", in: app)
+        let row = outlineRow("Section 7", in: app)
+        XCTAssertTrue(waitUntil { row.isSelected })
+        // Give the system a moment to write the reading position.
+        Thread.sleep(forTimeInterval: 1)
+        app.terminate()
+
+        app = launch(document: document, reset: false)
+        XCTAssertTrue(app.navigationBars["Guide.md"].waitForExistence(timeout: 20))
+        let restored = outlineRow("Section 7", in: app)
+        XCTAssertTrue(waitUntil { restored.isSelected }, "the file opens where it was left")
+    }
+
+    func testGoesToTheLastHeading() {
+        let app = launch(document: document)
+        XCTAssertTrue(app.navigationBars["Guide.md"].waitForExistence(timeout: 20))
+        choose("Section \(sectionCount)", in: app)
+        _ = outlineRow("Section \(sectionCount)", in: app)
+        // The last sections are shorter than a tall screen, so the document
+        // stops at its end with one of them at the top.
+        XCTAssertTrue(waitUntil {
+            (8...self.sectionCount).contains { number in
+                let row = app.buttons["Section \(number)"]
+                return row.exists && row.isSelected
+            }
+        }, "one of the last sections is the current one:\n\(app.debugDescription)")
+    }
+
+    func testOutlineCanBeHiddenOnAnIPad() throws {
+        try XCTSkipUnless(isPad, "the outline is a sheet on an iPhone")
+        let app = launch(document: document)
+        XCTAssertTrue(app.buttons["Section 1"].waitForExistence(timeout: 20))
+        app.buttons["contents"].tap()
+        XCTAssertTrue(app.buttons["Section 1"].waitForNonExistence(timeout: 10))
+        app.buttons["contents"].tap()
+        XCTAssertTrue(app.buttons["Section 1"].waitForExistence(timeout: 10))
+    }
+
+    private func waitUntil(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return condition()
+    }
+}

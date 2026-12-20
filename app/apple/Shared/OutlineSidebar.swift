@@ -28,11 +28,17 @@ struct OutlineSidebar: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(index == current ? .isSelected : [])
                     .id(index)
                 }
                 .listStyle(.sidebar)
                 .onChange(of: current) { index in
                     if let index { proxy.scrollTo(index) }
+                }
+                .onAppear {
+                    // Opened in a sheet on iOS: start at the section being
+                    // read.
+                    if let current { proxy.scrollTo(current, anchor: .center) }
                 }
             }
         }

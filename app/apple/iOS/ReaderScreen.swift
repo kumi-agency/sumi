@@ -1,0 +1,202 @@
+import SumiReaderKit
+import SwiftUI
+
+/// Reads a file and shows it.
+struct ReaderScreen: View {
+    let route: ReaderRoute
+    /// Shows another file over this one, for a link to it.
+    let push: (ReaderRoute) -> Void
+    @EnvironmentObject private var library: FileLibrary
+    @StateObject private var loader = DocumentLoader()
+
+    var body: some View {
+        Group {
+            switch loader.state {
+            case .loading:
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(let message):
+                FailureView(name: route.url.lastPathComponent, message: message)
+            case .loaded(let model):
+                ReaderContent(model: model, push: push)
+            }
+        }
+        .navigationTitle(route.url.lastPathComponent)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { loader.load(route, library: library) }
+    }
+}
+
+/// Reads a file off the main thread and makes its model.
+final class DocumentLoader: ObservableObject {
+    enum State {
+        case loading
+        case loaded(ReaderModel)
+        case failed(String)
+    }
+
+    @Published private(set) var state = State.loading
+    private var started = false
+
+    func load(_ route: ReaderRoute, library: FileLibrary) {
+        guard !started else { return }
+        started = true
+        let url = route.url
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result { try DocumentReading.read(url) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let text):
+                    let model = ReaderModel(text: text, fileURL: url)
+                    if let fragment = route.fragment { model.show(anchor: fragment) }
+                    self.state = .loaded(model)
+                case .failure(let error):
+                    if Self.isGone(error) { library.forget(url) }
+                    self.state = .failed(Self.message(for: error))
+                }
+            }
+        }
+    }
+
+    /// Whether the file is missing or the app may no longer read it.
+    private static func isGone(_ error: Error) -> Bool {
+        !(error is DocumentReading.Failure)
+    }
+
+    private static func message(for error: Error) -> String {
+        switch error {
+        case DocumentReading.Failure.tooLarge(let bytes):
+            let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+            let limit = ByteCountFormatter.string(fromByteCount: Int64(DocumentReading.maximumSize), countStyle: .file)
+            return "The file is \(size). SumiApp opens files up to \(limit)."
+        case DocumentReading.Failure.notAFile:
+            return "This is not a file SumiApp can read."
+        default:
+            return "It may have been moved, renamed or deleted, or SumiApp can no longer read it. Open it again from the Files app or with Open File."
+        }
+    }
+}
+
+private struct FailureView: View {
+    let name: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "doc.questionmark")
+                .font(.system(size: 40))
+                .foregroundStyle(.secondary)
+            Text("“\(name)” can’t be opened")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text(message)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A document with its outline: beside it on wide screens, in a sheet on
+/// narrow ones.
+struct ReaderContent: View {
+    @ObservedObject var model: ReaderModel
+    let push: (ReaderRoute) -> Void
+    @EnvironmentObject private var library: FileLibrary
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    /// Whether the outline is shown beside the document on wide screens.
+    @AppStorage("OutlineShown") private var outlineShown = true
+    @State private var outlinePresented = false
+    @State private var notice: String?
+
+    private var wide: Bool { sizeClass == .regular }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if wide && outlineShown {
+                OutlineColumn(model: model)
+                    .frame(width: 280)
+                Divider()
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            DocumentView(
+                blocks: model.blocks,
+                theme: ReaderTheme.make(highContrast: contrast == .increased, textSize: ReaderTheme.defaultTextSize),
+                documentURL: model.fileURL,
+                access: library.access,
+                scrollRequest: model.scrollRequest,
+                onLinkTap: openLink,
+                onTopBlockChange: { model.topBlockChanged($0) },
+                onResourceDenied: { model.resourceDenied($0) }
+            )
+            .ignoresSafeArea(edges: .bottom)
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    if wide { outlineShown.toggle() } else { outlinePresented = true }
+                } label: {
+                    Label("Contents", systemImage: wide ? "sidebar.left" : "list.bullet")
+                }
+                .accessibilityIdentifier("contents")
+            }
+        }
+        .sheet(isPresented: $outlinePresented) {
+            NavigationStack {
+                OutlineSidebar(entries: model.toc, current: model.currentHeading) { index in
+                    model.scroll(to: model.toc[index].blockId)
+                    outlinePresented = false
+                }
+                .navigationTitle("Contents")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { outlinePresented = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .onChange(of: wide) { isWide in
+            if isWide { outlinePresented = false }
+        }
+        .onChange(of: scenePhase) { phase in
+            // The file may have changed in another app meanwhile.
+            if phase == .active { model.reloadSoon() }
+        }
+        .alert(
+            "Can’t Open Link",
+            isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+            presenting: notice
+        ) { _ in
+            Button("OK") {}
+        } message: { text in
+            Text(text)
+        }
+        .onAppear { model.restorePosition() }
+    }
+
+    private func openLink(_ url: URL) {
+        switch LinkTarget(url: url, documentURL: model.fileURL) {
+        case .heading(let fragment):
+            model.scroll(toAnchor: fragment)
+        case .document(let file, let fragment):
+            if FileManager.default.fileExists(atPath: file.path), !FileAccess.isDenied(file) {
+                push(ReaderRoute(url: file, fragment: fragment))
+            } else {
+                notice = "SumiApp can read only the files you open. Open “\(file.lastPathComponent)” from the Files app or with Open File."
+            }
+        case .file(let file):
+            notice = "“\(file.lastPathComponent)” is not a Markdown file. SumiApp opens Markdown and plain text files."
+        case .external(let link):
+            openURL(link)
+        case nil:
+            break
+        }
+    }
+}

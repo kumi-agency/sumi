@@ -9,8 +9,14 @@ import SumiCore
 /// by the Quick Look preview, so that a preview looks like the document in
 /// the app.
 enum ReaderTheme {
-    /// The size of body text, in points, when the user has not changed it.
+    /// The size of body text, in points, when the user has not changed it:
+    /// the system's body size on iOS and iPadOS, where Dynamic Type scales
+    /// it, and a little smaller on macOS.
+    #if os(iOS)
+    static let defaultTextSize: Double = 17
+    #else
     static let defaultTextSize: Double = 15
+    #endif
 
     /// How the reader parses: soft breaks as spaces, like a web page, and
     /// highlighted code.

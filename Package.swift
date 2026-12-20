@@ -48,5 +48,7 @@ let package = Package(
         .testTarget(name: "SumiFFITests", dependencies: ["SumiFFI"], path: "apple/Tests/SumiFFITests"),
         .testTarget(name: "SumiCoreTests", dependencies: ["SumiCore"], path: "apple/Tests/SumiCoreTests"),
         .testTarget(name: "SumiAppKitTests", dependencies: ["SumiAppKit"], path: "apple/Tests/SumiAppKitTests"),
+        // Runs on the iOS simulator (see CI); empty on macOS.
+        .testTarget(name: "SumiUIKitTests", dependencies: ["SumiUIKit"], path: "apple/Tests/SumiUIKitTests"),
     ]
 )

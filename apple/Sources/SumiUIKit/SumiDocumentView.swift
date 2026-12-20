@@ -151,6 +151,53 @@ public final class SumiDocumentView: UIView {
         dataSource.apply(snapshot, animatingDifferences: false)
     }
 
+    // MARK: - Scrolling
+
+    /// The id of the block whose row is at the top of the visible area, below
+    /// the content insets, or the first row below that line when it falls
+    /// between rows.
+    public var firstVisibleBlockId: UInt64? {
+        let line = collectionView.contentOffset.y + collectionView.adjustedContentInset.top + 0.5
+        let area = CGRect(x: 0, y: line, width: max(1, collectionView.bounds.width), height: max(1, collectionView.bounds.height))
+        let rows = collectionView.collectionViewLayout.layoutAttributesForElements(in: area) ?? []
+        let top = rows
+            .filter { $0.representedElementCategory == .cell && $0.frame.maxY > line }
+            .min { $0.frame.minY < $1.frame.minY }
+        return top.flatMap { dataSource.itemIdentifier(for: $0.indexPath) }
+    }
+
+    /// Scrolls so that block `id` is at the top of the visible area, or as
+    /// near as the document's length allows. For a list or block quote,
+    /// which have no row of their own, this is the row of their first child.
+    ///
+    /// Returns `false`, without scrolling, if the block is not shown.
+    @discardableResult
+    public func scrollToBlock(_ id: UInt64) -> Bool {
+        guard let path = indexPath(showing: id) else { return false }
+        // Rows far away have estimated heights until they come into view and
+        // are measured, which moves the rows below them. Scroll again until
+        // the row stays where it was put.
+        for _ in 0..<8 {
+            collectionView.layoutIfNeeded()
+            guard let frame = collectionView.layoutAttributesForItem(at: path)?.frame else { return false }
+            let inset = collectionView.adjustedContentInset
+            let top = path.item == 0 ? -inset.top : frame.minY - inset.top
+            let bottom = max(-inset.top, collectionView.contentSize.height + inset.bottom - collectionView.bounds.height)
+            let y = min(top, bottom)
+            if abs(collectionView.contentOffset.y - y) < 0.5 { break }
+            collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: y), animated: false)
+        }
+        return true
+    }
+
+    /// The row that shows block `id`, or the first row after it for a
+    /// container block.
+    private func indexPath(showing id: UInt64) -> IndexPath? {
+        if let path = dataSource.indexPath(for: id) { return path }
+        guard let start = blocks.firstIndex(where: { $0.id == id }) else { return nil }
+        return blocks[start...].lazy.compactMap { self.dataSource.indexPath(for: $0.id) }.first
+    }
+
     private func reloadAll() {
         let current = blocks
         items.removeAll()

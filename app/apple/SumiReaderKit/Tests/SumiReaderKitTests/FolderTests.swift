@@ -318,3 +318,129 @@ final class FolderSelectionsTests: XCTestCase {
         XCTAssertEqual(selections.file(in: URL(fileURLWithPath: "/c"))?.path, "/c/1.md")
     }
 }
+
+final class RecentFilesTests: XCTestCase {
+    private let suite = "SumiReaderKitTests.RecentFiles"
+    private var defaults: UserDefaults!
+    private var fake: FakeBookmarks!
+    private var started: [String] = []
+
+    override func setUp() {
+        UserDefaults().removePersistentDomain(forName: suite)
+        defaults = UserDefaults(suiteName: suite)
+        fake = FakeBookmarks()
+        started = []
+    }
+
+    override func tearDown() {
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
+
+    private func recent() -> RecentFiles {
+        let fake = self.fake!
+        let store = FolderBookmarks(
+            defaults: defaults, key: "RecentFiles", limit: 3,
+            makeBookmark: { try fake.make($0) }, resolveBookmark: { try fake.resolve($0) })
+        return RecentFiles(store: store) { [unowned self] url in
+            self.started.append(FolderPaths.path(url))
+            return true
+        }
+    }
+
+    func testOpeningPutsTheFileFirstAndStartsAccess() throws {
+        let files = recent()
+        files.add(URL(fileURLWithPath: "/u/a.md"))
+        files.add(URL(fileURLWithPath: "/u/b.md"))
+        XCTAssertEqual(files.entries.map(\.path), ["/u/b.md", "/u/a.md"])
+
+        let a = try XCTUnwrap(files.entries.last)
+        XCTAssertEqual(files.open(a).map(FolderPaths.path), "/u/a.md")
+        XCTAssertEqual(started, ["/u/a.md"])
+        XCTAssertEqual(recent().entries.map(\.path), ["/u/a.md", "/u/b.md"])
+    }
+
+    func testKeepsOnlyTheNewest() {
+        let files = recent()
+        for name in ["a", "b", "c", "d"] { files.add(URL(fileURLWithPath: "/u/\(name).md")) }
+        XCTAssertEqual(files.entries.map(\.path), ["/u/d.md", "/u/c.md", "/u/b.md"])
+    }
+
+    func testAMovedFileOpensFromItsNewPlace() throws {
+        let files = recent()
+        files.add(URL(fileURLWithPath: "/u/old.md"))
+        files.add(URL(fileURLWithPath: "/u/other.md"))
+        fake.moved["/u/old.md"] = "/u/new.md"
+        fake.stale.insert("/u/old.md")
+        let old = try XCTUnwrap(files.entries.last)
+        XCTAssertEqual(files.open(old).map(FolderPaths.path), "/u/new.md")
+        XCTAssertEqual(files.entries.map(\.path), ["/u/new.md", "/u/other.md"])
+    }
+
+    func testAFileThatIsGoneIsForgotten() throws {
+        let files = recent()
+        files.add(URL(fileURLWithPath: "/u/gone.md"))
+        fake.broken.insert("/u/gone.md")
+        let gone = try XCTUnwrap(files.entries.first)
+        XCTAssertNil(files.open(gone))
+        XCTAssertTrue(files.entries.isEmpty)
+        XCTAssertTrue(started.isEmpty)
+    }
+
+    func testRealBookmarkToAFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("notes.md")
+        try Data("# Notes".utf8).write(to: file)
+
+        // Plain bookmarks: the test runs outside the App Sandbox on macOS.
+        let store = FolderBookmarks(
+            defaults: defaults, key: "Real", limit: 5,
+            makeBookmark: { try $0.bookmarkData() },
+            resolveBookmark: { data in
+                var isStale = false
+                let url = try URL(resolvingBookmarkData: data, bookmarkDataIsStale: &isStale)
+                return (url, isStale)
+            })
+        let files = RecentFiles(store: store) { _ in true }
+        files.add(file)
+        let entry = try XCTUnwrap(files.entries.first)
+        let opened = try XCTUnwrap(files.open(entry))
+        XCTAssertEqual(try DocumentReading.read(opened), "# Notes")
+    }
+}
+
+final class DocumentReadingTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: folder)
+    }
+
+    func testReadsAndDecodes() throws {
+        let file = folder.appendingPathComponent("a.md")
+        try Data([0x63, 0x61, 0x66, 0xE9]).write(to: file)
+        XCTAssertEqual(try DocumentReading.read(file), "café")
+    }
+
+    func testRefusesLargeFiles() throws {
+        let file = folder.appendingPathComponent("big.md")
+        try Data(repeating: 0x61, count: 101).write(to: file)
+        XCTAssertEqual(try DocumentReading.read(file, limit: 101).count, 101)
+        XCTAssertThrowsError(try DocumentReading.read(file, limit: 100)) { error in
+            XCTAssertEqual(error as? DocumentReading.Failure, .tooLarge(bytes: 101))
+        }
+    }
+
+    func testRefusesFoldersAndMissingFiles() {
+        XCTAssertThrowsError(try DocumentReading.read(folder)) { error in
+            XCTAssertEqual(error as? DocumentReading.Failure, .notAFile)
+        }
+        XCTAssertThrowsError(try DocumentReading.read(folder.appendingPathComponent("missing.md")))
+    }
+}

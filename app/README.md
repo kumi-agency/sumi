@@ -4,7 +4,8 @@ SumiApp is a native Markdown reader built on Sumi: open a `.md` file and
 read it, laid out by the system's own text engine, with no WebView. It
 lives in this repository next to the library so that both change together.
 
-The macOS app came first; the Android app follows, then iOS and iPadOS.
+The macOS app came first, then the Android app; the iOS and iPadOS app is
+the newest.
 
 ## macOS
 
@@ -189,14 +190,67 @@ release APK with R8 and checks that it holds the native library for every
 ABI, declares Open with and Share for Markdown and text, and asks for no
 other permission ([`scripts/check-apk.sh`](android/scripts/check-apk.sh)).
 
+## iOS and iPadOS
+
+Requires iOS or iPadOS 17 or later, Xcode and
+[XcodeGen](https://github.com/yonaskolb/XcodeGen). One app runs on iPhone and
+iPad, from the same XcodeGen project as the macOS app:
+
+```sh
+scripts/build-xcframework.sh        # from the repository root, once
+cd app/apple && xcodegen && open SumiApp.xcodeproj   # scheme SumiApp-iOS
+```
+
+What it does today:
+
+- Opens Markdown and plain text files from Open File on the home screen
+  (the system's file picker: iCloud Drive, On My iPhone, other file
+  providers), and from other apps: Open in SumiApp from the share sheet of
+  Files, Mail and others. Files open where they are, without a copy, and
+  are only read. A file in iCloud Drive that is not on the device yet is
+  downloaded first.
+- Recent files on the home screen, newest first. Each is kept as a
+  bookmark, so it opens again after a restart, also once it was moved or
+  renamed; one that is gone is dropped from the list. Swipe to remove one,
+  or clear them all from the menu.
+- Renders with `SumiUIKit`: tables, task lists, highlighted code with a
+  copy button, selectable text, web and `data:` images.
+- Contents: the headings of the file. On an iPhone, and in narrow iPad
+  windows, the Contents button opens them in a sheet; on an iPad (any
+  window with the regular width) they stay beside the text, and the same
+  button hides or shows them. The section being read is marked; tap a
+  heading to go to it.
+- Links: `#heading` links go to the heading (GitHub-style anchors, as on
+  macOS), web and mail links open in their apps.
+- Light and dark as the system is, with stronger text and syntax colors
+  when Increase Contrast is on; text sizes follow Dynamic Type.
+- Remembers where you were in each file, and reads the file again when
+  you come back to the app, keeping the place.
+- Several windows on iPad, each with its own file.
+- Files are read up to 16 MB, as UTF-8, UTF-16 with a byte order mark, or
+  Windows-1252 when they are not valid UTF-8, like the other apps.
+
+Not yet on iOS and iPadOS: find in the document, opening folders (and so
+images next to a file and links to other files, which a file opened on its
+own gives no access to), and text shared as text rather than as a file
+(that needs a share extension).
+
+CI tests the app on an iPhone and an iPad simulator: `SumiReaderKit` and
+the `SumiUIKit` scrolling it relies on, and UI tests that open a document,
+go to a heading from the contents, list it in the recent files and come
+back to the same place after a restart
+([`iOSUITests`](apple/iOSUITests)).
+
 ## Layout
 
 | Path | Contents |
 | :--- | :--- |
 | `apple/project.yml` | XcodeGen project for the app. |
-| `apple/Shared` | SwiftUI code meant to be shared with iOS and iPadOS: the document type, the document and folder models, the reader's theme, file and folder watching, the outline and the file list. |
+| `apple/Shared` | SwiftUI code shared by macOS, iOS and iPadOS: the document type, the document and folder models, the reader's theme, image loading, file and folder watching, the outline and the file list. |
 | `apple/macOS` | The macOS app: windows, the Sumi view, menus, settings, and the folders the user gave access to. |
-| `apple/SumiReaderKit` | Logic that draws nothing (decoding files, resolving links and images, heading anchors, reading positions, listing folders, folder bookmarks and access, the part of a file a preview shows), tested with `swift test --package-path app/apple/SumiReaderKit`. |
+| `apple/iOS` | The iOS and iPadOS app: the home screen with recent files, the reader with its contents, and the Sumi view. |
+| `apple/iOSUITests` | UI tests of the iOS and iPadOS app, run on an iPhone and an iPad simulator. |
+| `apple/SumiReaderKit` | Logic that draws nothing (reading and decoding files, resolving links and images, heading anchors, reading positions, recent files, listing folders, folder bookmarks and access, the part of a file a preview shows), tested with `swift test --package-path app/apple/SumiReaderKit`, on macOS and on the iOS simulator. |
 | `apple/QuickLook` | The Quick Look preview extension. |
 | `apple/SumiApp.entitlements` | The App Sandbox entitlements of the app. |
 | `apple/SumiQuickLook.entitlements` | The App Sandbox entitlements of the Quick Look extension. |
@@ -219,6 +273,11 @@ other permission ([`scripts/check-apk.sh`](android/scripts/check-apk.sh)).
   `android` CI job tests it with Robolectric, lints it and builds its APKs
   on every pull request, with the library it is built on. It is not
   published with the library.
+- The `ios` CI job builds the library for the simulator and runs the
+  `SumiUIKit` tests, the `SumiReaderKit` tests and the app's UI tests on an
+  iPhone and an iPad simulator, on every pull request.
+- The macOS and iOS apps share the bundle identifier
+  `agency.kumi.sumi.app`, so that they can be one App Store app.
 - The app has its own version numbers. Library releases are tagged
   `vX.Y.Z`; app releases are tagged `app-vX.Y.Z`, starting with `app-v0.1.0`, for
-  macOS and Android alike.
+  macOS, iOS, iPadOS and Android alike.
