@@ -213,6 +213,20 @@ What it does today:
   bookmark, so it opens again after a restart, also once it was moved or
   renamed; one that is gone is dropped from the list. Swipe to remove one,
   or clear them all from the menu.
+- Opens folders with Open Folder on the home screen, through the system's
+  folder picker. A folder lists the Markdown files in it and its
+  subfolders as a tree, folders first, sorted as Finder sorts names;
+  hidden files and folders, `node_modules` and folders without Markdown
+  files are left out, as on macOS and Android, and at most 5,000 files are
+  listed. On an iPhone, and in narrow iPad windows, the list is a screen
+  of its own and a file opens over it, Back returning to the list; on an
+  iPad the list stays beside the file, and the outline joins them when
+  the window is wide enough. The file read last, or else a README or
+  index file, is shown at once on an iPad. Each folder remembers which
+  file was read last. The list is read again when you come back to the
+  app, and with pull to refresh or the refresh button. Recent folders are
+  on the home screen above recent files and stay readable after a
+  restart; one that is gone says so and can be removed.
 - Renders with `SumiUIKit`: tables, task lists, highlighted code with a
   copy button, selectable text, web and `data:` images.
 - Contents: the headings of the file. On an iPhone, and in narrow iPad
@@ -231,7 +245,10 @@ What it does today:
   starts at the first match from the text being read, keeps up when the
   file is read again, and finds within the document being read only.
 - Links: `#heading` links go to the heading (GitHub-style anchors, as on
-  macOS), web and mail links open in their apps.
+  macOS), web and mail links open in their apps. In an opened folder,
+  links to other Markdown files of the folder open them in its place, at
+  the linked heading, and images next to a file are shown; files opened
+  on their own do not follow links to other files.
 - Light and dark as the system is, with stronger text and syntax colors
   when Increase Contrast is on; text sizes follow Dynamic Type.
 - Remembers where you were in each file, and reads the file again when
@@ -240,15 +257,14 @@ What it does today:
 - Files are read up to 16 MB, as UTF-8, UTF-16 with a byte order mark, or
   Windows-1252 when they are not valid UTF-8, like the other apps.
 
-Not yet on iOS and iPadOS: opening folders (and so
-images next to a file and links to other files, which a file opened on its
-own gives no access to), and text shared as text rather than as a file
-(that needs a share extension).
+Not yet on iOS and iPadOS: links to files that are not Markdown, and text
+shared as text rather than as a file (that needs a share extension).
 
 CI tests the app on an iPhone and an iPad simulator: `SumiReaderKit` and
 the `SumiUIKit` scrolling it relies on, and UI tests that open a document,
 go to a heading from the contents, find a word in it, list it in the
-recent files and come back to the same place after a restart
+recent files and come back to the same place after a restart, and open a
+folder and follow a link between its files
 ([`iOSUITests`](apple/iOSUITests)).
 
 ## Layout
@@ -258,7 +274,7 @@ recent files and come back to the same place after a restart
 | `apple/project.yml` | XcodeGen project for the app. |
 | `apple/Shared` | SwiftUI code shared by macOS, iOS and iPadOS: the document type, the document and folder models, the reader's theme, image loading, file and folder watching, the outline and the file list. |
 | `apple/macOS` | The macOS app: windows, the Sumi view, menus, settings, and the folders the user gave access to. |
-| `apple/iOS` | The iOS and iPadOS app: the home screen with recent files, the reader with its contents, and the Sumi view. |
+| `apple/iOS` | The iOS and iPadOS app: the home screen with recent files and folders, a folder's file list, the reader with its contents and find, and the Sumi view. |
 | `apple/iOSUITests` | UI tests of the iOS and iPadOS app, run on an iPhone and an iPad simulator. |
 | `apple/SumiReaderKit` | Logic that draws nothing (reading and decoding files, resolving links and images, heading anchors, reading positions, recent files, listing folders, folder bookmarks and access, the part of a file a preview shows), tested with `swift test --package-path app/apple/SumiReaderKit`, on macOS and on the iOS simulator. |
 | `apple/QuickLook` | The Quick Look preview extension. |

@@ -5,11 +5,22 @@ public enum DocumentReading {
     /// The largest file the reader opens, as on Android: 16 MB.
     public static let maximumSize = 16 * 1024 * 1024
 
-    public enum Failure: Error, Equatable {
+    public enum Failure: LocalizedError, Equatable {
         /// The file is larger than ``maximumSize``.
         case tooLarge(bytes: Int)
         /// The file is a folder, or not a regular file.
         case notAFile
+
+        public var errorDescription: String? {
+            switch self {
+            case .tooLarge(let bytes):
+                let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+                let limit = ByteCountFormatter.string(fromByteCount: Int64(DocumentReading.maximumSize), countStyle: .file)
+                return "The file is \(size). SumiApp opens files up to \(limit)."
+            case .notAFile:
+                return "This is not a file SumiApp can read."
+            }
+        }
     }
 
     /// Reads and decodes `url`, through a file coordinator, so that a file

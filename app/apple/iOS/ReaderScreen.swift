@@ -65,16 +65,10 @@ final class DocumentLoader: ObservableObject {
     }
 
     private static func message(for error: Error) -> String {
-        switch error {
-        case DocumentReading.Failure.tooLarge(let bytes):
-            let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-            let limit = ByteCountFormatter.string(fromByteCount: Int64(DocumentReading.maximumSize), countStyle: .file)
-            return "The file is \(size). SumiApp opens files up to \(limit)."
-        case DocumentReading.Failure.notAFile:
-            return "This is not a file SumiApp can read."
-        default:
-            return "It may have been moved, renamed or deleted, or SumiApp can no longer read it. Open it again from the Files app or with Open File."
+        if let failure = error as? DocumentReading.Failure, let description = failure.errorDescription {
+            return description
         }
+        return "It may have been moved, renamed or deleted, or SumiApp can no longer read it. Open it again from the Files app or with Open File."
     }
 }
 
@@ -103,7 +97,13 @@ private struct FailureView: View {
 /// narrow ones.
 struct ReaderContent: View {
     @ObservedObject var model: ReaderModel
+    /// Shows another file over this one, for a link to it.
     let push: (ReaderRoute) -> Void
+    /// Whether the outline may stand beside the document on a wide screen.
+    var allowsOutlineColumn = true
+    /// Opens a Markdown file a link points to in place, returning whether
+    /// it did; used inside a folder.
+    var openDocument: ((URL, String?) -> Bool)?
     @EnvironmentObject private var library: FileLibrary
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.colorSchemeContrast) private var contrast
@@ -115,7 +115,19 @@ struct ReaderContent: View {
     @State private var notice: String?
     @State private var finder = DocumentFinder()
 
-    private var wide: Bool { sizeClass == .regular }
+    init(
+        model: ReaderModel,
+        allowsOutlineColumn: Bool = true,
+        openDocument: ((URL, String?) -> Bool)? = nil,
+        push: @escaping (ReaderRoute) -> Void
+    ) {
+        self.model = model
+        self.allowsOutlineColumn = allowsOutlineColumn
+        self.openDocument = openDocument
+        self.push = push
+    }
+
+    private var wide: Bool { sizeClass == .regular && allowsOutlineColumn }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -199,10 +211,13 @@ struct ReaderContent: View {
         case .heading(let fragment):
             model.scroll(toAnchor: fragment)
         case .document(let file, let fragment):
+            if let openDocument, openDocument(file, fragment) {
+                return
+            }
             if FileManager.default.fileExists(atPath: file.path), !FileAccess.isDenied(file) {
                 push(ReaderRoute(url: file, fragment: fragment))
             } else {
-                notice = "SumiApp can read only the files you open. Open “\(file.lastPathComponent)” from the Files app or with Open File."
+                notice = "SumiApp can read only the files and folders you open. Open “\(file.lastPathComponent)” with Open File, or open its folder with Open Folder to follow links between its files."
             }
         case .file(let file):
             notice = "“\(file.lastPathComponent)” is not a Markdown file. SumiApp opens Markdown and plain text files."

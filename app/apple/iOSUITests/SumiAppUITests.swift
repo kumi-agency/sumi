@@ -23,6 +23,23 @@ final class SumiAppUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// A folder, by path in it: two Markdown files that link to each other,
+    /// and a file that is not Markdown.
+    private let folder = [
+        "README.md": "# Read me\n\nSee [the intro](guide/intro.md#usage).",
+        "guide/intro.md": "# Intro\n\nBack to the [read me](../README.md).\n\n## Usage\n\nUse it well.",
+        "notes.txt": "Not Markdown.",
+    ]
+
+    private func launch(folder: [String: String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["SUMI_UITEST_RESET"] = "1"
+        let json = try! JSONSerialization.data(withJSONObject: folder)
+        app.launchEnvironment["SUMI_UITEST_FOLDER"] = String(decoding: json, as: UTF8.self)
+        app.launch()
+        return app
+    }
+
     private func launch(document: String? = nil, reset: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         if reset { app.launchEnvironment["SUMI_UITEST_RESET"] = "1" }
@@ -147,6 +164,46 @@ final class SumiAppUITests: XCTestCase {
         let search = app.searchFields.firstMatch
         if search.waitForExistence(timeout: 5) { return search }
         return app.textFields.firstMatch
+    }
+
+    func testOpensAFolderAndFollowsLinksBetweenItsFiles() {
+        let app = launch(folder: folder)
+        let readme = app.buttons["README.md"]
+        XCTAssertTrue(readme.waitForExistence(timeout: 20), "the folder lists its files:\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["guide"].exists || app.buttons["guide"].exists, "subfolders are listed")
+        XCTAssertFalse(app.buttons["notes.txt"].exists, "files that are not Markdown are left out")
+
+        if isPad {
+            // The list stays beside the file, and the README is shown at once.
+            XCTAssertTrue(app.navigationBars["README.md"].waitForExistence(timeout: 10))
+            XCTAssertTrue(waitUntil { readme.isSelected })
+        } else {
+            XCTAssertTrue(app.navigationBars["Docs"].exists)
+            readme.tap()
+            XCTAssertTrue(app.navigationBars["README.md"].waitForExistence(timeout: 10))
+        }
+
+        let link = app.links["the intro"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "the link is shown:\n\(app.debugDescription)")
+        link.tap()
+        // The linked file opens in place, at the linked heading.
+        XCTAssertTrue(app.navigationBars["intro.md"].waitForExistence(timeout: 10), "the linked file opens")
+        if isPad {
+            XCTAssertTrue(waitUntil { app.buttons["intro.md"].exists && app.buttons["intro.md"].isSelected })
+        }
+    }
+
+    func testOpenedFoldersAreListedOnTheHomeScreen() {
+        let app = launch(folder: folder)
+        XCTAssertTrue(app.buttons["README.md"].waitForExistence(timeout: 20))
+        let bar = app.navigationBars.firstMatch
+        bar.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["openFolder"].waitForExistence(timeout: 10))
+        let recent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Docs'")).firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 10), "the folder is a recent folder")
+
+        recent.tap()
+        XCTAssertTrue(app.buttons["README.md"].waitForExistence(timeout: 10))
     }
 
     func testOutlineCanBeHiddenOnAnIPad() throws {

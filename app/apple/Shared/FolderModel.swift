@@ -11,6 +11,11 @@ final class FolderModel: ObservableObject {
     }
 
     private static let selections = FolderSelections()
+    #if os(iOS)
+    private static let sizeLimit = DocumentReading.maximumSize
+    #else
+    private static let sizeLimit = Int.max
+    #endif
 
     /// The folder's path, as the window was opened with.
     let path: String
@@ -115,12 +120,14 @@ final class FolderModel: ObservableObject {
         loadGeneration += 1
         let generation = loadGeneration
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try Data(contentsOf: file) }
+            // Through a file coordinator, so that a file in iCloud Drive is
+            // downloaded first.
+            let result = Result { try DocumentReading.read(file, limit: Self.sizeLimit) }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
                 switch result {
-                case .success(let data):
-                    let model = ReaderModel(text: TextDecoding.string(from: data), fileURL: file)
+                case .success(let text):
+                    let model = ReaderModel(text: text, fileURL: file)
                     if let fragment { model.show(anchor: fragment) }
                     self.loadError = nil
                     self.document = model
