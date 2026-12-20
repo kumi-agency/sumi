@@ -19,6 +19,9 @@ android {
 
     // libsumi_ffi.so for each ABI, built by scripts/build-android.sh.
     sourceSets["main"].jniLibs.srcDir(repoRoot.resolve("build/android/jniLibs"))
+    // The KaTeX fonts that formulas are drawn with, shared with the Swift
+    // package: assets/KaTeX/KaTeX_*.ttf.
+    sourceSets["main"].assets.srcDir(repoRoot.resolve("apple/Sources/SumiCore/Resources"))
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -69,7 +72,7 @@ val cargoBuildHost by tasks.registering(Exec::class) {
     // directory so that it does not replace the default build of the host.
     commandLine(
         "cargo", "build", "--release", "-p", "sumi-ffi",
-        "--no-default-features", "--features", "jni,highlight",
+        "--no-default-features", "--features", "jni,highlight,math",
         "--target-dir", "target/jni",
     )
 }

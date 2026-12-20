@@ -33,7 +33,13 @@ let package = Package(
         .target(name: "SumiFFI", dependencies: ["SumiFFIC"], path: "apple/Sources/SumiFFI"),
         // Shared by UIKit and AppKit: theme, attributed strings, render items
         // and streaming.
-        .target(name: "SumiCore", dependencies: ["SumiFFI"], path: "apple/Sources/SumiCore"),
+        .target(
+            name: "SumiCore",
+            dependencies: ["SumiFFI"],
+            path: "apple/Sources/SumiCore",
+            // The KaTeX fonts that formulas are drawn with.
+            resources: [.copy("Resources/KaTeX")]
+        ),
         .target(name: "SumiUIKit", dependencies: ["SumiCore"], path: "apple/Sources/SumiUIKit"),
         .target(name: "SumiAppKit", dependencies: ["SumiCore"], path: "apple/Sources/SumiAppKit"),
         .target(

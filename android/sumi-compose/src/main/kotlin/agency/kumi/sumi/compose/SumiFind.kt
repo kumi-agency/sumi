@@ -166,7 +166,7 @@ internal fun searchableTexts(item: SumiItem): List<Pair<Int, String>> = when (va
             List(columns) { c -> (r * columns + c) to (row.getOrNull(c)?.raw ?: "") }
         }
     }
-    SumiItemKind.Rule, is SumiItemKind.Image -> emptyList()
+    SumiItemKind.Rule, is SumiItemKind.Image, is SumiItemKind.Math -> emptyList()
 }
 
 /**

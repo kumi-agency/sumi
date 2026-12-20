@@ -63,6 +63,9 @@ public final class SumiDocumentView: UIView {
 
     private let renderer: SumiRenderer
     private var appliedSizeCategory: UIContentSizeCategory?
+    /// The light or dark appearance and contrast that formulas were last
+    /// drawn for.
+    private var appliedAppearance: Int?
     private var sizeObserver: NSObjectProtocol?
     private var items: [UInt64: SumiItem] = [:]
     var dataSource: UICollectionViewDiffableDataSource<Int, UInt64>!
@@ -114,7 +117,23 @@ public final class SumiDocumentView: UIView {
         if traitCollection.preferredContentSizeCategory != appliedSizeCategory {
             applyTheme()
         }
+        appearanceDidChange()
         super.layoutSubviews()
+    }
+
+    private static func appearance(of traits: UITraitCollection) -> Int {
+        traits.userInterfaceStyle.rawValue * 16 + traits.accessibilityContrast.rawValue
+    }
+
+    /// Draws formulas again in the colors of a new appearance: they are
+    /// images, which do not follow dynamic colors by themselves.
+    private func appearanceDidChange() {
+        let appearance = Self.appearance(of: traitCollection)
+        guard appearance != appliedAppearance else { return }
+        appliedAppearance = appearance
+        guard SumiMath.contains(blocks) else { return }
+        renderer.invalidateAll()
+        reconfigureAll()
     }
 
     private func imageDidLoad(_ url: String) {
@@ -257,12 +276,20 @@ public final class SumiDocumentView: UIView {
             return section
         }
         renderer.images.onLoad = { [weak self] url in self?.imageDidLoad(url) }
+        renderer.resolveColor = { [weak self] color in
+            color.resolvedColor(with: self?.traitCollection ?? UITraitCollection.current).cgColor
+        }
+        appliedAppearance = Self.appearance(of: traitCollection)
         sizeObserver = NotificationCenter.default.addObserver(
             forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.setNeedsLayout() }
         if #available(iOS 17.0, *) {
             registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: SumiDocumentView, _) in
                 view.setNeedsLayout()
+            }
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
+                (view: SumiDocumentView, _) in
+                view.appearanceDidChange()
             }
         }
         collectionView = UICollectionView(frame: bounds, collectionViewLayout: layout)

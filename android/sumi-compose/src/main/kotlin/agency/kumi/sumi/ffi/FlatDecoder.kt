@@ -45,6 +45,8 @@ internal class FlatDecoder(private val bytes: ByteArray) {
 
     private fun u64(): ULong = buf.getLong().toULong()
 
+    private fun f32(): Float = buf.getFloat()
+
     private fun bool(): Boolean = when (val b = buf.get().toInt()) {
         0 -> false
         1 -> true
@@ -95,7 +97,7 @@ internal class FlatDecoder(private val bytes: ByteArray) {
         codeTokens = optional { list { codeToken() } },
     )
 
-    private fun blockKind(): BlockKind = when (tag("block kind", 8)) {
+    private fun blockKind(): BlockKind = when (tag("block kind", 9)) {
         0 -> BlockKind.Paragraph
         1 -> BlockKind.Heading(u8())
         2 -> BlockKind.BlockQuote
@@ -104,6 +106,7 @@ internal class FlatDecoder(private val bytes: ByteArray) {
         5 -> BlockKind.CodeBlock(language = optional { string() }, fenced = bool())
         6 -> BlockKind.HtmlBlock
         7 -> BlockKind.ThematicBreak
+        9 -> BlockKind.Math
         else -> BlockKind.Table(
             alignments = list { ALIGNMENTS[tag("alignment", 3)] },
             header = list { styledText() },
@@ -115,14 +118,15 @@ internal class FlatDecoder(private val bytes: ByteArray) {
 
     private fun textSpan(): TextSpan = TextSpan(utf16Start = u32(), utf16End = u32(), style = spanStyle())
 
-    private fun spanStyle(): SpanStyle = when (tag("span style", 6)) {
+    private fun spanStyle(): SpanStyle = when (tag("span style", 7)) {
         0 -> SpanStyle.Emphasis
         1 -> SpanStyle.Strong
         2 -> SpanStyle.Strikethrough
         3 -> SpanStyle.Code
         4 -> SpanStyle.Link(url = string(), title = string())
         5 -> SpanStyle.Image(url = string(), title = string())
-        else -> SpanStyle.Html
+        6 -> SpanStyle.Html
+        else -> SpanStyle.Math(latex = string(), display = bool())
     }
 
     fun codeToken(): CodeToken =
@@ -153,9 +157,59 @@ internal class FlatDecoder(private val bytes: ByteArray) {
 
     fun optionalString(): String? = optional { string() }
 
+    /** A math result: the layout, or the [MathException] it carries, thrown. */
+    fun mathLayout(): MathLayout = when (tag("math result", 1)) {
+        0 -> MathLayout(width = f32(), height = f32(), depth = f32(), items = list { mathItem() })
+        else -> throw MathException(string())
+    }
+
+    private fun mathItem(): MathItem = when (tag("math item", 3)) {
+        0 -> MathItem.Glyph(
+            x = f32(),
+            y = f32(),
+            size = f32(),
+            font = mathFont(),
+            char = u32(),
+            color = optional { u32() },
+        )
+        1 -> MathItem.Line(
+            x = f32(),
+            y = f32(),
+            width = f32(),
+            thickness = f32(),
+            dashed = bool(),
+            color = optional { u32() },
+        )
+        2 -> MathItem.Rect(x = f32(), y = f32(), width = f32(), height = f32(), color = optional { u32() })
+        else -> MathItem.Path(
+            x = f32(),
+            y = f32(),
+            fill = bool(),
+            commands = list { mathPathCommand() },
+            color = optional { u32() },
+        )
+    }
+
+    private fun mathFont(): MathFont {
+        val code = buf.get().toInt() and 0xff
+        return when {
+            code == 255 -> MathFont.SYSTEM
+            code < MATH_FONTS.size - 1 -> MATH_FONTS[code]
+            else -> throw InternalException("invalid math font $code")
+        }
+    }
+
+    private fun mathPathCommand(): MathPathCommand = when (tag("path command", 4)) {
+        0 -> MathPathCommand.MoveTo(x = f32(), y = f32())
+        1 -> MathPathCommand.LineTo(x = f32(), y = f32())
+        2 -> MathPathCommand.CubicTo(x1 = f32(), y1 = f32(), x2 = f32(), y2 = f32(), x = f32(), y = f32())
+        3 -> MathPathCommand.QuadTo(x1 = f32(), y1 = f32(), x = f32(), y = f32())
+        else -> MathPathCommand.Close
+    }
+
     companion object {
         /** Must match `FORMAT_VERSION` in flat.rs. */
-        const val FORMAT_VERSION = 1
+        const val FORMAT_VERSION = 2
 
         private const val STATUS_OK = 0
         private const val STATUS_ERROR = 1
@@ -163,6 +217,7 @@ internal class FlatDecoder(private val bytes: ByteArray) {
 
         private val ALIGNMENTS = Alignment.entries
         private val TOKEN_KINDS = CodeTokenKind.entries
+        private val MATH_FONTS = MathFont.entries
 
         /** Decodes a response with [read], throwing the error it carries. */
         inline fun <T> decode(bytes: ByteArray?, read: FlatDecoder.() -> T): T {

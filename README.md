@@ -18,6 +18,7 @@ are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 | :--- | :--- |
 | [`sumi-core`](crates/sumi-core) | Parser, flat IR, UTF-16 offsets, table of contents and the streaming parser. Pure Rust, no I/O. |
 | [`sumi-highlight`](crates/sumi-highlight) | Small syntax highlighter for code blocks: semantic tokens with UTF-16 offsets, one Cargo feature per language. No dependencies. |
+| [`sumi-math`](crates/sumi-math) | Lays out LaTeX formulas (KaTeX syntax) with [RaTeX](https://github.com/erweixin/RaTeX) as a list of glyphs, rules and paths that each platform draws. |
 | [`sumi-ffi`](crates/sumi-ffi) | Bindings: a C interface for Swift, JNI for Android, both with hand-written wrappers. |
 
 ## The IR
@@ -190,6 +191,20 @@ comment and so on) and the theme's `syntaxColors` colors them; set it to
 `SUMI_CARGO_ARGS="--no-default-features --features sumi-highlight/swift,sumi-highlight/kotlin"`
 set for `scripts/build-xcframework.sh` or `scripts/build-android.sh`;
 `scripts/size-report.sh` prints the size for each Android ABI.
+
+### Math
+
+With `ParseOptions.math`, LaTeX formulas in the syntax of KaTeX are drawn
+natively: `$inline$`, `$$display$$` and fenced code blocks with the language
+`math`, as on GitHub. A dollar amount such as `$5 and $10` stays text, and the
+option is off by default, so that dollar signs are text unless a host asks
+for math. In the IR an inline formula is one U+FFFC character with a `Math`
+span that holds its source, and a formula on a line of its own is a `Math`
+block. `sumi-math` lays a formula out once, as KaTeX would, with
+[RaTeX](https://github.com/erweixin/RaTeX), and the views draw the result
+with Core Graphics or an Android `Canvas` in the KaTeX fonts, which both
+packages ship (about 530 KiB, SIL Open Font License). Formulas wider than the
+view are shrunk to fit; a formula that cannot be laid out shows its source.
 
 ## Android
 

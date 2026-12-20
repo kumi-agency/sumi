@@ -40,6 +40,15 @@ fun highlightCode(code: String, language: String): List<CodeToken> =
 fun highlightLanguages(): List<String> = FlatDecoder.decode(SumiNative.highlightLanguages()) { strings() }
 
 /**
+ * Lays out a LaTeX formula in the syntax of KaTeX: the `latex` of a
+ * [SpanStyle.Math] span, or the text of a [BlockKind.Math] block with
+ * [display] set. Throws [MathException] when the formula is invalid.
+ */
+@Throws(MathException::class)
+fun mathLayout(latex: String, display: Boolean): MathLayout =
+    FlatDecoder.decode(SumiNative.mathLayout(latex.encodeToByteArray(), display)) { mathLayout() }
+
+/**
  * Incremental parser for streaming Markdown, such as LLM output.
  *
  * The parser locks internally, so it can be shared across threads; calls on

@@ -214,8 +214,28 @@ public final class SumiDocumentView: NSView {
         max(tableView.bounds.width, scrollView.contentSize.width)
     }
 
+    /// Draws formulas again in the colors of the new appearance: they are
+    /// images, which do not follow dynamic colors by themselves.
+    public override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        guard SumiMath.contains(blocks) else { return }
+        willChangeText()
+        renderer.invalidateAll()
+        heights.removeAll()
+        items = renderer.items(for: blocks)
+        tableView.reloadData()
+        didChangeText()
+    }
+
     private func setUp() {
         renderer.images.onLoad = { [weak self] url in self?.imageDidLoad(url) }
+        renderer.resolveColor = { [weak self] color in
+            var resolved = color.cgColor
+            (self?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                resolved = color.cgColor
+            }
+            return resolved
+        }
         scrollView.frame = bounds
         scrollView.autoresizingMask = [.width, .height]
         scrollView.hasVerticalScroller = true

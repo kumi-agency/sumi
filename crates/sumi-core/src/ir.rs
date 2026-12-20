@@ -82,6 +82,11 @@ pub enum BlockKind {
     HtmlBlock,
     /// A thematic break (`---`, `***`, `___`).
     ThematicBreak,
+    /// A formula on a line of its own: a paragraph that holds nothing but
+    /// one `$$...$$`, or a fenced code block with the language `math`. The
+    /// block's text is the LaTeX source, with no spans. Only produced with
+    /// [`ParseOptions::math`](crate::ParseOptions::math).
+    Math,
     /// A GFM table.
     Table {
         /// Column alignments, one per column.
@@ -138,6 +143,38 @@ impl StyledText {
     pub fn utf16_len(&self) -> u32 {
         utf16_len(&self.raw)
     }
+
+    /// The text with each formula written out as its LaTeX source between
+    /// dollar signs, for places that show plain text, such as the outline.
+    /// The same as `raw` when the text has no formula.
+    pub fn plain_text(&self) -> String {
+        let mut formulas = self.spans.iter().filter_map(|s| match &s.style {
+            SpanStyle::Math { latex, display } => Some((s.utf16_start, latex, *display)),
+            _ => None,
+        });
+        let Some(mut next) = formulas.next() else {
+            return self.raw.clone();
+        };
+        let mut out = String::with_capacity(self.raw.len());
+        let mut offset = 0u32;
+        for c in self.raw.chars() {
+            if c == MATH_PLACEHOLDER && offset == next.0 {
+                let dollars = if next.2 { "$$" } else { "$" };
+                out.push_str(dollars);
+                out.push_str(next.1);
+                out.push_str(dollars);
+                if let Some(n) = formulas.next() {
+                    next = n;
+                } else {
+                    next.0 = u32::MAX;
+                }
+            } else {
+                out.push(c);
+            }
+            offset += c.len_utf16() as u32;
+        }
+        out
+    }
 }
 
 /// A styled range of a [`StyledText`].
@@ -178,7 +215,22 @@ pub enum SpanStyle {
     },
     /// Inline raw HTML, kept as literal text.
     Html,
+    /// A formula, `$...$` or `$$...$$` within other text. The range covers
+    /// one U+FFFC OBJECT REPLACEMENT CHARACTER ([`MATH_PLACEHOLDER`]) that
+    /// stands for the formula. Only produced with
+    /// [`ParseOptions::math`](crate::ParseOptions::math).
+    Math {
+        /// The LaTeX source, without the dollar signs.
+        latex: String,
+        /// Whether the formula was written as display math (`$$...$$`).
+        display: bool,
+    },
 }
+
+/// The character that stands for an inline formula in [`StyledText::raw`]:
+/// U+FFFC OBJECT REPLACEMENT CHARACTER, one UTF-16 code unit, the character
+/// that `NSTextAttachment` and Compose inline content use as well.
+pub const MATH_PLACEHOLDER: char = '\u{FFFC}';
 
 /// One entry of the heading outline.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,7 +250,7 @@ pub fn table_of_contents(blocks: &[Block]) -> Vec<TocEntry> {
         .filter_map(|b| match b.kind {
             BlockKind::Heading { level } => Some(TocEntry {
                 level,
-                text: b.text.raw.clone(),
+                text: b.text.plain_text(),
                 block_id: b.id,
             }),
             _ => None,

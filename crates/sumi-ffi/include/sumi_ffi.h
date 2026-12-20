@@ -34,7 +34,7 @@ extern "C" {
 #endif
 
 /* The flat format version that these declarations go with. */
-#define SUMI_FORMAT_VERSION 1
+#define SUMI_FORMAT_VERSION 2
 
 /* Option bits for sumi_parse and sumi_parser_new. Unknown bits are ignored. */
 /* Soft line breaks become newlines rather than spaces. */
@@ -43,6 +43,8 @@ extern "C" {
 #define SUMI_OPTIMISTIC_INLINE 2u
 /* Syntax tokens for code blocks. */
 #define SUMI_HIGHLIGHT_CODE 4u
+/* LaTeX math: $...$, $$...$$ and math code blocks. */
+#define SUMI_MATH 8u
 
 /* A response in the flat format, owned by the caller. */
 typedef struct SumiBuffer {
@@ -75,6 +77,11 @@ SumiBuffer sumi_set_task_checked(const uint8_t *markdown, size_t markdown_len,
  * such as "rust". Returns a list of CodeTokens. */
 SumiBuffer sumi_highlight_code(const uint8_t *code, size_t code_len,
                                const uint8_t *language, size_t language_len);
+
+/* Lays out a LaTeX formula (KaTeX syntax), in display style if display is
+ * true. Returns a math result: a MathLayout, or the error message when the
+ * formula is invalid. */
+SumiBuffer sumi_math_layout(const uint8_t *latex, size_t latex_len, bool display);
 
 /* The language names and aliases that sumi_highlight_code knows. Returns a
  * list of strings. */

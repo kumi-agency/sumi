@@ -24,7 +24,7 @@ struct SumiInternalError: LocalizedError, CustomStringConvertible {
 /// Reads one response. The bytes stay owned by the caller.
 struct FlatDecoder {
     /// The format version this decoder reads, `flat::FORMAT_VERSION` in Rust.
-    static let formatVersion: UInt8 = 1
+    static let formatVersion: UInt8 = 2
 
     private static let statusOk: UInt8 = 0
     private static let statusError: UInt8 = 1
@@ -98,6 +98,10 @@ struct FlatDecoder {
         return UInt64(littleEndian: value)
     }
 
+    mutating func f32() throws -> Float {
+        Float(bitPattern: try u32())
+    }
+
     mutating func bool() throws -> Bool {
         switch try u8() {
         case 0: return false
@@ -167,6 +171,7 @@ struct FlatDecoder {
         case 5: return .codeBlock(language: try optional { try $0.string() }, fenced: try bool())
         case 6: return .htmlBlock
         case 7: return .thematicBreak
+        case 9: return .math
         case 8:
             return .table(
                 alignments: try list { try $0.alignment() },
@@ -204,6 +209,7 @@ struct FlatDecoder {
         case 4: return .link(url: try string(), title: try string())
         case 5: return .image(url: try string(), title: try string())
         case 6: return .html
+        case 7: return .math(latex: try string(), display: try bool())
         case let tag: throw SumiInternalError("invalid span style \(tag)")
         }
     }
@@ -263,5 +269,62 @@ struct FlatDecoder {
 
     mutating func strings() throws -> [String] {
         try list { try $0.string() }
+    }
+
+    /// A math result: the layout, or the ``MathError`` it carries.
+    mutating func mathResult() throws -> Result<MathLayout, MathError> {
+        switch try u8() {
+        case 0: return .success(try mathLayout())
+        case 1: return .failure(MathError(message: try string()))
+        case let tag: throw SumiInternalError("invalid math result \(tag)")
+        }
+    }
+
+    mutating func mathLayout() throws -> MathLayout {
+        MathLayout(width: try f32(), height: try f32(), depth: try f32(), items: try list { try $0.mathItem() })
+    }
+
+    mutating func mathItem() throws -> MathItem {
+        switch try u8() {
+        case 0:
+            return .glyph(
+                x: try f32(), y: try f32(), size: try f32(), font: try mathFont(), char: try u32(),
+                color: try optional { try $0.u32() }
+            )
+        case 1:
+            return .line(
+                x: try f32(), y: try f32(), width: try f32(), thickness: try f32(), dashed: try bool(),
+                color: try optional { try $0.u32() }
+            )
+        case 2:
+            return .rect(
+                x: try f32(), y: try f32(), width: try f32(), height: try f32(),
+                color: try optional { try $0.u32() }
+            )
+        case 3:
+            return .path(
+                x: try f32(), y: try f32(), fill: try bool(), commands: try list { try $0.mathPathCommand() },
+                color: try optional { try $0.u32() }
+            )
+        case let tag: throw SumiInternalError("invalid math item \(tag)")
+        }
+    }
+
+    mutating func mathFont() throws -> MathFont {
+        let code = try u8()
+        guard let font = MathFont(rawValue: code) else { throw SumiInternalError("invalid math font \(code)") }
+        return font
+    }
+
+    mutating func mathPathCommand() throws -> MathPathCommand {
+        switch try u8() {
+        case 0: return .moveTo(x: try f32(), y: try f32())
+        case 1: return .lineTo(x: try f32(), y: try f32())
+        case 2:
+            return .cubicTo(x1: try f32(), y1: try f32(), x2: try f32(), y2: try f32(), x: try f32(), y: try f32())
+        case 3: return .quadTo(x1: try f32(), y1: try f32(), x: try f32(), y: try f32())
+        case 4: return .close
+        case let tag: throw SumiInternalError("invalid path command \(tag)")
+        }
     }
 }

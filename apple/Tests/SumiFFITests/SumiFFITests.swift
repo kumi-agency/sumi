@@ -39,6 +39,30 @@ final class SumiFFITests: XCTestCase {
         XCTAssertEqual(parse(markdown: "").toc, [])
     }
 
+    func testMath() throws {
+        let markdown = "Area $\\pi r^2$, costs $5\n\n$$\n\\frac{a}{b}\n$$\n"
+        XCTAssertEqual(parse(markdown: markdown).blocks.count, 2)
+        XCTAssertEqual(parse(markdown: markdown).blocks[0].text.raw, "Area $\\pi r^2$, costs $5")
+        let document = parse(markdown: markdown, options: ParseOptions(softBreak: .space, math: true))
+        XCTAssertEqual(document.blocks[0].text.raw, "Area \u{FFFC}, costs $5")
+        XCTAssertEqual(
+            document.blocks[0].text.spans,
+            [TextSpan(utf16Start: 5, utf16End: 6, style: .math(latex: "\\pi r^2", display: false))]
+        )
+        XCTAssertEqual(document.blocks[1].kind, .math)
+        XCTAssertEqual(document.blocks[1].text.raw, "\\frac{a}{b}")
+
+        let layout = try mathLayout(latex: "\\frac{a}{b}", display: true)
+        XCTAssertGreaterThan(layout.width, 0)
+        XCTAssertGreaterThan(layout.depth, 0)
+        XCTAssertTrue(layout.items.contains { if case .line = $0 { return true } else { return false } })
+        XCTAssertTrue(layout.items.contains { if case .glyph(_, _, _, .mathItalic, 97, nil) = $0 { return true } else { return false } })
+        XCTAssertThrowsError(try mathLayout(latex: "\\frac{a}{", display: false)) { error in
+            XCTAssertTrue(error is MathError)
+        }
+        XCTAssertEqual(MathFont.allCases.filter { $0.name != nil }.count, 19)
+    }
+
     func testBridgedStrings() {
         // An NSString is not stored as UTF-8, so it is converted first.
         let markdown = NSString(string: "## 見出し 👋\n\n~~x~~") as String
@@ -214,6 +238,7 @@ final class SumiFFITests: XCTestCase {
             switch i {
             case 0: return try decode(data) { try $0.codeTokens() }
             case 1: return try decode(data) { try $0.strings() }
+            case 6, 7: return try decode(data) { try $0.mathResult() }
             default: return try decode(data) { try $0.optional { try $0.string() } }
             }
         }
@@ -257,6 +282,8 @@ extension UInt8: Kt { var kt: String { String(self) } }
 extension UInt32: Kt { var kt: String { String(self) } }
 extension UInt64: Kt { var kt: String { String(self) } }
 extension Bool: Kt { var kt: String { String(self) } }
+// "2.0", "0.0625": the same as Kotlin for the values in the golden files.
+extension Float: Kt { var kt: String { String(self) } }
 extension String: Kt { var kt: String { self } }
 
 extension Optional: Kt where Wrapped: Kt {
@@ -295,6 +322,7 @@ extension BlockKind: Kt {
         case let .codeBlock(language, fenced): return record("CodeBlock", ["language": language, "fenced": fenced])
         case .htmlBlock: return "HtmlBlock"
         case .thematicBreak: return "ThematicBreak"
+        case .math: return "Math"
         case let .table(alignments, header, rows):
             return record("Table", ["alignments": alignments, "header": header, "rows": rows])
         }
@@ -334,6 +362,7 @@ extension SpanStyle: Kt {
         case let .link(url, title): return record("Link", ["url": url, "title": title])
         case let .image(url, title): return record("Image", ["url": url, "title": title])
         case .html: return "Html"
+        case let .math(latex, display): return record("Math", ["latex": latex, "display": display])
         }
     }
 }
@@ -373,4 +402,57 @@ extension TextEdit: Kt {
 
 extension TokenEdit: Kt {
     var kt: String { record("TokenEdit", ["fromUtf16": fromUtf16, "tokens": tokens]) }
+}
+
+extension Result: Kt where Success == MathLayout, Failure == MathError {
+    var kt: String {
+        switch self {
+        case let .success(layout): return layout.kt
+        case let .failure(error): return record("MathError", ["message": error.message])
+        }
+    }
+}
+
+extension MathLayout: Kt {
+    var kt: String { record("MathLayout", ["width": width, "height": height, "depth": depth, "items": items]) }
+}
+
+extension MathFont: Kt {
+    var kt: String {
+        // SCREAMING_SNAKE_CASE, as the Kotlin enum.
+        "\(self)".reduce(into: "") { out, c in
+            if c.isUppercase { out += "_" }
+            out += c.uppercased()
+        }
+    }
+}
+
+extension MathItem: Kt {
+    var kt: String {
+        switch self {
+        case let .glyph(x, y, size, font, char, color):
+            return record("Glyph", ["x": x, "y": y, "size": size, "font": font, "char": char, "color": color])
+        case let .line(x, y, width, thickness, dashed, color):
+            return record(
+                "Line", ["x": x, "y": y, "width": width, "thickness": thickness, "dashed": dashed, "color": color]
+            )
+        case let .rect(x, y, width, height, color):
+            return record("Rect", ["x": x, "y": y, "width": width, "height": height, "color": color])
+        case let .path(x, y, fill, commands, color):
+            return record("Path", ["x": x, "y": y, "fill": fill, "commands": commands, "color": color])
+        }
+    }
+}
+
+extension MathPathCommand: Kt {
+    var kt: String {
+        switch self {
+        case let .moveTo(x, y): return record("MoveTo", ["x": x, "y": y])
+        case let .lineTo(x, y): return record("LineTo", ["x": x, "y": y])
+        case let .cubicTo(x1, y1, x2, y2, x, y):
+            return record("CubicTo", ["x1": x1, "y1": y1, "x2": x2, "y2": y2, "x": x, "y": y])
+        case let .quadTo(x1, y1, x, y): return record("QuadTo", ["x1": x1, "y1": y1, "x": x, "y": y])
+        case .close: return "Close"
+        }
+    }
 }

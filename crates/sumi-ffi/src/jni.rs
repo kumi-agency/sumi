@@ -119,6 +119,24 @@ pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_highlightCode(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_mathLayout(
+    env: JNIEnv,
+    _class: JClass,
+    latex: JByteArray,
+    display: jboolean,
+) -> jbyteArray {
+    let Some(latex) = string(&env, &latex) else {
+        return ptr::null_mut();
+    };
+    respond(&env, || {
+        Ok(flat::encode(&crate::math_layout(
+            latex,
+            display == JNI_TRUE,
+        )))
+    })
+}
+
+#[no_mangle]
 pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_highlightLanguages(
     env: JNIEnv,
     _class: JClass,

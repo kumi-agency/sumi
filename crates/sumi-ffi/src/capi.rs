@@ -182,6 +182,26 @@ pub unsafe extern "C" fn sumi_highlight_code(
     })
 }
 
+/// Lays out a LaTeX formula, in display style if `display` is set. Returns
+/// a math result: a `MathLayout`, or the error message if the formula is
+/// invalid.
+///
+/// # Safety
+///
+/// As for [`sumi_parse`].
+#[no_mangle]
+pub unsafe extern "C" fn sumi_math_layout(
+    latex: *const u8,
+    latex_len: usize,
+    display: bool,
+) -> SumiBuffer {
+    respond(|| {
+        // SAFETY: see above.
+        let latex = unsafe { text(latex, latex_len) };
+        Ok(flat::encode(&sumi_math::layout(&latex, display)))
+    })
+}
+
 /// The language names and aliases that [`sumi_highlight_code`] knows.
 /// Returns a list of strings.
 #[no_mangle]
@@ -305,6 +325,7 @@ mod tests {
             soft_break: SoftBreak::Newline,
             optimistic_inline: true,
             highlight_code: true,
+            math: false,
         };
         assert_eq!(
             parse_c(src, 7),

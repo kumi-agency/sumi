@@ -9,7 +9,10 @@ use pulldown_cmark::{
 };
 use unicase::UniCase;
 
-use crate::ir::{block_id, Alignment, Block, BlockKind, SpanStyle, StyledText, TableRow, TextSpan};
+use crate::ir::{
+    block_id, Alignment, Block, BlockKind, SpanStyle, StyledText, TableRow, TextSpan,
+    MATH_PLACEHOLDER,
+};
 use crate::options::{ParseOptions, SoftBreak};
 
 /// A normalized link reference label, compared with Unicode case folding.
@@ -52,8 +55,13 @@ pub(crate) struct Region {
     pub misses: Vec<(usize, LabelKey)>,
 }
 
-pub(crate) fn pulldown_options() -> Options {
-    Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+pub(crate) fn pulldown_options(options: &ParseOptions) -> Options {
+    let mut flags =
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    if options.math {
+        flags |= Options::ENABLE_MATH;
+    }
+    flags
 }
 
 pub(crate) fn label_key(label: &str) -> LabelKey {
@@ -133,7 +141,8 @@ fn parse_with_prelude(
         }
     };
 
-    let parser = Parser::new_with_broken_link_callback(input, pulldown_options(), Some(callback));
+    let parser =
+        Parser::new_with_broken_link_callback(input, pulldown_options(options), Some(callback));
     let mut iter = parser.into_offset_iter();
     let mut conv = Converter::new(options);
     for (event, range) in iter.by_ref() {
@@ -222,6 +231,17 @@ impl InlineBuilder {
         if let Some(ix) = self.open.pop() {
             self.spans[ix].utf16_end = self.utf16;
         }
+    }
+
+    /// Appends a formula: one placeholder character with a math span.
+    fn math(&mut self, latex: &str, display: bool) {
+        self.styled(
+            SpanStyle::Math {
+                latex: math_source(latex),
+                display,
+            },
+            MATH_PLACEHOLDER.encode_utf8(&mut [0; 4]),
+        );
     }
 
     fn styled(&mut self, style: SpanStyle, s: &str) {
@@ -359,8 +379,32 @@ impl<'o> Converter<'o> {
         };
         let block = &mut self.blocks[leaf.index];
         match &mut block.kind {
-            BlockKind::CodeBlock { .. } | BlockKind::HtmlBlock => {
+            BlockKind::CodeBlock { .. } | BlockKind::HtmlBlock | BlockKind::Math => {
                 leaf.inline.trim_trailing_newline();
+            }
+            BlockKind::Paragraph => {
+                // A paragraph that holds nothing but one `$$...$$` is a
+                // formula on a line of its own.
+                if let [TextSpan {
+                    style:
+                        SpanStyle::Math {
+                            latex,
+                            display: true,
+                        },
+                    ..
+                }] = leaf.inline.spans.as_slice()
+                {
+                    if leaf.inline.raw.len() == MATH_PLACEHOLDER.len_utf8() {
+                        let latex = latex.clone();
+                        block.kind = BlockKind::Math;
+                        block.text = StyledText {
+                            raw: latex,
+                            spans: Vec::new(),
+                        };
+                        self.end_segment_if_top_level(end);
+                        return;
+                    }
+                }
             }
             BlockKind::Table { header, rows, .. } => {
                 if let Some(table) = leaf.table.take() {
@@ -416,9 +460,8 @@ impl<'o> Converter<'o> {
             Event::Code(text) => self.inline(range.start).styled(SpanStyle::Code, &text),
             Event::InlineHtml(html) => self.inline(range.start).styled(SpanStyle::Html, &html),
             Event::Html(html) => self.inline(range.start).push(&html),
-            Event::InlineMath(text) | Event::DisplayMath(text) => {
-                self.inline(range.start).push(&text)
-            }
+            Event::InlineMath(text) => self.inline(range.start).math(&text, false),
+            Event::DisplayMath(text) => self.inline(range.start).math(&text, true),
             Event::FootnoteReference(label) => {
                 let inline = self.inline(range.start);
                 inline.push("[^");
@@ -486,7 +529,13 @@ impl<'o> Converter<'o> {
                     ),
                     CodeBlockKind::Indented => (None, false),
                 };
-                self.open_leaf(BlockKind::CodeBlock { language, fenced }, start, false);
+                let kind = match language {
+                    Some(l) if self.options.math && fenced && l.eq_ignore_ascii_case("math") => {
+                        BlockKind::Math
+                    }
+                    language => BlockKind::CodeBlock { language, fenced },
+                };
+                self.open_leaf(kind, start, false);
             }
             Tag::HtmlBlock => {
                 self.close_implicit_leaf(start);
@@ -636,4 +685,15 @@ fn alignment(a: pulldown_cmark::Alignment) -> Alignment {
         pulldown_cmark::Alignment::Center => Alignment::Center,
         pulldown_cmark::Alignment::Right => Alignment::Right,
     }
+}
+
+/// The LaTeX source of a formula: without the surrounding whitespace, and
+/// without the backticks of GitLab's `` $`...`$ `` form.
+fn math_source(latex: &str) -> String {
+    let latex = latex.trim();
+    let latex = match latex.strip_prefix('`').and_then(|l| l.strip_suffix('`')) {
+        Some(inner) => inner.trim(),
+        None => latex,
+    };
+    latex.to_owned()
 }

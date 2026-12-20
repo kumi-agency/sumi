@@ -52,6 +52,10 @@ public struct SumiTheme: Equatable {
     /// Widest a table column grows before its text wraps, in points,
     /// padding not included.
     public var tableMaxColumnWidth: CGFloat
+    /// Size of formulas relative to the text around them. The math fonts
+    /// look smaller than system fonts at the same size, as on the web, where
+    /// KaTeX draws formulas at 1.21 em.
+    public var mathScale: CGFloat
 
     public init(
         bodyFont: PlatformFont,
@@ -74,7 +78,8 @@ public struct SumiTheme: Equatable {
         codePadding: CGFloat = 10,
         codeCornerRadius: CGFloat = 6,
         tableCellInsets: CGSize = CGSize(width: 10, height: 6),
-        tableMaxColumnWidth: CGFloat = 280
+        tableMaxColumnWidth: CGFloat = 280,
+        mathScale: CGFloat = 1.15
     ) {
         self.bodyFont = bodyFont
         self.codeFont = codeFont
@@ -97,6 +102,7 @@ public struct SumiTheme: Equatable {
         self.codeCornerRadius = codeCornerRadius
         self.tableCellInsets = tableCellInsets
         self.tableMaxColumnWidth = tableMaxColumnWidth
+        self.mathScale = mathScale
     }
 
     /// The default theme, using system fonts and semantic colors that adapt

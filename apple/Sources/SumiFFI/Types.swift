@@ -73,6 +73,9 @@ public enum BlockKind: Equatable, Hashable, Sendable {
     case htmlBlock
     /// A thematic break.
     case thematicBreak
+    /// A formula on a line of its own; `text.raw` holds the LaTeX source.
+    /// Lay it out with ``mathLayout(latex:display:)`` in display style.
+    case math
     /// A GFM table.
     case table(alignments: [Alignment], header: [StyledText], rows: [TableRow])
 }
@@ -127,6 +130,9 @@ public enum SpanStyle: Equatable, Hashable, Sendable {
     case link(url: String, title: String)
     case image(url: String, title: String)
     case html
+    /// A formula within the text. The range covers one U+FFFC character that
+    /// stands for it; lay it out with ``mathLayout(latex:display:)``.
+    case math(latex: String, display: Bool)
 }
 
 /// One entry of the heading outline.
@@ -160,11 +166,17 @@ public struct ParseOptions: Equatable, Hashable, Sendable {
     /// tokens of an open code block are updated incrementally and sent in
     /// ``TextEdit/tokens``.
     public var highlightCode: Bool
+    /// Recognize LaTeX math: `$...$`, `$$...$$` and `math` code blocks.
+    /// Off by default, so that dollar signs stay text.
+    public var math: Bool
 
-    public init(softBreak: SoftBreak, optimisticInline: Bool = false, highlightCode: Bool = false) {
+    public init(
+        softBreak: SoftBreak, optimisticInline: Bool = false, highlightCode: Bool = false, math: Bool = false
+    ) {
         self.softBreak = softBreak
         self.optimisticInline = optimisticInline
         self.highlightCode = highlightCode
+        self.math = math
     }
 }
 
@@ -288,4 +300,122 @@ extension SumiError: Foundation.LocalizedError {
     public var errorDescription: String? {
         String(reflecting: self)
     }
+}
+
+// MARK: Math
+
+/// A laid out formula, from ``mathLayout(latex:display:)``.
+///
+/// Coordinates are in em, the font size of the surrounding text: multiply by
+/// the font size to draw. The origin is the top left corner and y grows
+/// downwards; the baseline is at `y = height`.
+public struct MathLayout: Equatable, Hashable, Sendable {
+    /// Width of the formula.
+    public var width: Float
+    /// Height above the baseline.
+    public var height: Float
+    /// Depth below the baseline.
+    public var depth: Float
+    /// What to draw, in order.
+    public var items: [MathItem]
+
+    public init(width: Float, height: Float, depth: Float, items: [MathItem]) {
+        self.width = width
+        self.height = height
+        self.depth = depth
+        self.items = items
+    }
+}
+
+/// One drawing command of a ``MathLayout``. `color` is `nil` for the color of
+/// the surrounding text, or an explicit color as `0xRRGGBBAA`.
+public enum MathItem: Equatable, Hashable, Sendable {
+    /// A character of a math font, with its baseline origin at (`x`, `y`)
+    /// and a font size of `size` em.
+    case glyph(x: Float, y: Float, size: Float, font: MathFont, char: UInt32, color: UInt32?)
+    /// A horizontal rule centered on `y`.
+    case line(x: Float, y: Float, width: Float, thickness: Float, dashed: Bool, color: UInt32?)
+    /// A filled rectangle; (`x`, `y`) is its top left corner.
+    case rect(x: Float, y: Float, width: Float, height: Float, color: UInt32?)
+    /// A path with its commands relative to (`x`, `y`). Fill each subpath on
+    /// its own when `fill` is set; otherwise stroke it with a line of
+    /// ``MathLayout/strokeWidth`` em.
+    case path(x: Float, y: Float, fill: Bool, commands: [MathPathCommand], color: UInt32?)
+}
+
+extension MathLayout {
+    /// The width, in em, of the line that strokes an unfilled path.
+    public static let strokeWidth: Float = 0.04
+}
+
+/// A command of a ``MathItem/path(x:y:fill:commands:color:)``.
+public enum MathPathCommand: Equatable, Hashable, Sendable {
+    case moveTo(x: Float, y: Float)
+    case lineTo(x: Float, y: Float)
+    case cubicTo(x1: Float, y1: Float, x2: Float, y2: Float, x: Float, y: Float)
+    case quadTo(x1: Float, y1: Float, x: Float, y: Float)
+    case close
+}
+
+/// The fonts of formulas: KaTeX's, whose files are `KaTeX_<name>.ttf`, and
+/// the system font for characters that KaTeX's fonts lack.
+public enum MathFont: UInt8, CaseIterable, Equatable, Hashable, Sendable {
+    case amsRegular = 0
+    case caligraphicRegular
+    case frakturRegular
+    case frakturBold
+    case mainBold
+    case mainBoldItalic
+    case mainItalic
+    case mainRegular
+    case mathBoldItalic
+    case mathItalic
+    case sansSerifBold
+    case sansSerifItalic
+    case sansSerifRegular
+    case scriptRegular
+    case size1Regular
+    case size2Regular
+    case size3Regular
+    case size4Regular
+    case typewriterRegular
+    case system = 255
+
+    /// The KaTeX name, such as `Main-Regular`; `nil` for ``system``.
+    public var name: String? {
+        switch self {
+        case .amsRegular: return "AMS-Regular"
+        case .caligraphicRegular: return "Caligraphic-Regular"
+        case .frakturRegular: return "Fraktur-Regular"
+        case .frakturBold: return "Fraktur-Bold"
+        case .mainBold: return "Main-Bold"
+        case .mainBoldItalic: return "Main-BoldItalic"
+        case .mainItalic: return "Main-Italic"
+        case .mainRegular: return "Main-Regular"
+        case .mathBoldItalic: return "Math-BoldItalic"
+        case .mathItalic: return "Math-Italic"
+        case .sansSerifBold: return "SansSerif-Bold"
+        case .sansSerifItalic: return "SansSerif-Italic"
+        case .sansSerifRegular: return "SansSerif-Regular"
+        case .scriptRegular: return "Script-Regular"
+        case .size1Regular: return "Size1-Regular"
+        case .size2Regular: return "Size2-Regular"
+        case .size3Regular: return "Size3-Regular"
+        case .size4Regular: return "Size4-Regular"
+        case .typewriterRegular: return "Typewriter-Regular"
+        case .system: return nil
+        }
+    }
+}
+
+/// Why a formula could not be laid out.
+public struct MathError: Swift.Error, Equatable, Hashable, Sendable, LocalizedError {
+    /// A description in English.
+    public var message: String
+
+    public init(message: String) {
+        self.message = message
+    }
+
+    public var errorDescription: String? { message }
 }

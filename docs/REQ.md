@@ -167,7 +167,7 @@ Applying a patch: `new_document = old_document[0..unchanged_prefix_len]`, apply 
 
 ### v0.3+ — Extensions
 
-* [ ] Optional extensions: LaTeX math rendering, footnotes, and custom callout blocks (such as GitHub Alerts).
+* [ ] Optional extensions: LaTeX math rendering (done, behind `ParseOptions.math`), footnotes, and custom callout blocks (such as GitHub Alerts).
 
 ---
 

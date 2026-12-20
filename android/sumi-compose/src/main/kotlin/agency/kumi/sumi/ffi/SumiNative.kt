@@ -23,6 +23,7 @@ internal object SumiNative {
     private const val SOFT_BREAK_NEWLINE = 1
     private const val OPTIMISTIC_INLINE = 2
     private const val HIGHLIGHT_CODE = 4
+    private const val MATH = 8
 
     fun flags(options: ParseOptions?): Int {
         if (options == null) return 0
@@ -30,6 +31,7 @@ internal object SumiNative {
         if (options.softBreak == SoftBreak.NEWLINE) flags = flags or SOFT_BREAK_NEWLINE
         if (options.optimisticInline) flags = flags or OPTIMISTIC_INLINE
         if (options.highlightCode) flags = flags or HIGHLIGHT_CODE
+        if (options.math) flags = flags or MATH
         return flags
     }
 
@@ -42,6 +44,8 @@ internal object SumiNative {
     @JvmStatic external fun highlightCode(code: ByteArray, language: ByteArray): ByteArray?
 
     @JvmStatic external fun highlightLanguages(): ByteArray?
+
+    @JvmStatic external fun mathLayout(latex: ByteArray, display: Boolean): ByteArray?
 
     /** Returns a parser handle, or 0 if creating it failed. */
     @JvmStatic external fun parserNew(flags: Int): Long

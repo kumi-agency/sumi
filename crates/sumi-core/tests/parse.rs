@@ -175,3 +175,96 @@ fn lone_cr_line_endings() {
     assert_eq!(parse("a\rb").blocks, parse("a\nb").blocks);
     assert_eq!(parse("# h\r\rp\r").blocks, parse("# h\n\np\n").blocks);
 }
+
+fn with_math(src: &str) -> sumi_core::Document {
+    let options = ParseOptions {
+        math: true,
+        ..ParseOptions::default()
+    };
+    parse_with_options(src, &options)
+}
+
+#[test]
+fn math_is_off_by_default() {
+    let doc = parse("a $x$ b\n\n$$y$$\n\n```math\nz\n```\n");
+    assert_eq!(doc.blocks[0].text.raw, "a $x$ b");
+    assert!(doc.blocks[0].text.spans.is_empty());
+    assert_eq!(doc.blocks[1].kind, BlockKind::Paragraph);
+    assert!(
+        matches!(&doc.blocks[2].kind, BlockKind::CodeBlock { language: Some(l), .. } if l == "math")
+    );
+}
+
+#[test]
+fn inline_math_is_one_placeholder() {
+    let doc = with_math("a $x^2$ b $$y$$ 😀 $z$");
+    let t = &doc.blocks[0].text;
+    assert_eq!(t.raw, "a \u{FFFC} b \u{FFFC} 😀 \u{FFFC}");
+    let spans: Vec<(u32, u32, &SpanStyle)> = t
+        .spans
+        .iter()
+        .map(|s| (s.utf16_start, s.utf16_end, &s.style))
+        .collect();
+    assert_eq!(
+        spans,
+        vec![
+            (
+                2,
+                3,
+                &SpanStyle::Math {
+                    latex: "x^2".into(),
+                    display: false
+                }
+            ),
+            (
+                6,
+                7,
+                &SpanStyle::Math {
+                    latex: "y".into(),
+                    display: true
+                }
+            ),
+            (
+                11,
+                12,
+                &SpanStyle::Math {
+                    latex: "z".into(),
+                    display: false
+                }
+            ),
+        ]
+    );
+    assert_eq!(t.plain_text(), "a $x^2$ b $$y$$ 😀 $z$");
+}
+
+#[test]
+fn display_math_paragraphs_and_math_code_blocks_are_math_blocks() {
+    let doc = with_math("$$\n\\frac{a}{b}\n$$\n\n```math\nE = mc^2\n```\n\n~~~ math\n\\pi\n~~~\n");
+    let blocks: Vec<(&BlockKind, &str)> = doc
+        .blocks
+        .iter()
+        .map(|b| (&b.kind, b.text.raw.as_str()))
+        .collect();
+    assert_eq!(
+        blocks,
+        vec![
+            (&BlockKind::Math, "\\frac{a}{b}"),
+            (&BlockKind::Math, "E = mc^2"),
+            (&BlockKind::Math, "\\pi"),
+        ]
+    );
+    assert!(doc.blocks.iter().all(|b| b.text.spans.is_empty()));
+}
+
+#[test]
+fn dollar_amounts_stay_text() {
+    let doc = with_math("from $5 to $10, or \\$x\\$");
+    assert_eq!(doc.blocks[0].text.raw, "from $5 to $10, or $x$");
+    assert!(doc.blocks[0].text.spans.is_empty());
+}
+
+#[test]
+fn headings_with_math_show_the_source_in_the_outline() {
+    let doc = with_math("## Area $\\pi r^2$\n");
+    assert_eq!(doc.toc[0].text, "Area $\\pi r^2$");
+}

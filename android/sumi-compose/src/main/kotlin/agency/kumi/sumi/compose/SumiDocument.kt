@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -277,6 +278,7 @@ private val SumiItemKind.contentType: Int
         is SumiItemKind.Table -> 2
         SumiItemKind.Rule -> 3
         is SumiItemKind.Image -> 4
+        is SumiItemKind.Math -> 5
     }
 
 @Composable
@@ -309,6 +311,7 @@ private fun SumiItemRow(item: SumiItem, theme: SumiTheme, actions: Actions, find
                     kind, theme, if (actions.hasLinkHandler) actions::onLinkTap else null, find,
                 )
                 is SumiItemKind.Image -> ImageBlock(item, kind.image, theme, actions, find)
+                is SumiItemKind.Math -> MathBlock(kind.latex, theme.textStyle, theme)
                 SumiItemKind.Rule -> Box(
                     Modifier
                         .fillMaxWidth()
@@ -345,12 +348,15 @@ private fun TextBlock(
     val images = remember(item.text, imageContent != null) {
         if (imageContent != null) inlineImages(item.text) else emptyList()
     }
-    val text = remember(item.text, style, theme, hasLinkHandler, images, find) {
+    val assets = LocalContext.current.assets
+    val formulas = remember(item.text) { inlineFormulas(item.text) }
+    val (text, mathContent) = remember(item.text, style, theme, hasLinkHandler, images, formulas, find) {
         item.text.toAnnotatedString(theme, style, if (hasLinkHandler) actions::onLinkTap else null)
             .withFindMatches(find?.matches.orEmpty(), find?.current, theme)
             .withInlineImages(images)
+            .withInlineMath(formulas, theme, assets, theme.textColor)
     }
-    val inlineContent = if (imageContent == null || images.isEmpty()) {
+    val imageInlineContent = if (imageContent == null || images.isEmpty()) {
         emptyMap()
     } else {
         val size = 1.2.em
@@ -360,6 +366,7 @@ private fun TextBlock(
             }
         }
     }
+    val inlineContent = if (mathContent.isEmpty()) imageInlineContent else imageInlineContent + mathContent
     val revealer = rememberMatchRevealer(find?.reveal)
     BasicText(
         text = text,

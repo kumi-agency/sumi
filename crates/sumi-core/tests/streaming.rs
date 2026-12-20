@@ -17,6 +17,11 @@ fn options() -> Vec<ParseOptions> {
             optimistic_inline: true,
             ..ParseOptions::default()
         },
+        ParseOptions {
+            optimistic_inline: true,
+            math: true,
+            ..ParseOptions::default()
+        },
     ]
 }
 
@@ -48,7 +53,11 @@ fn fixtures_random_micro_batches() {
             let mut rng = Rng::new(seed);
             let sizes: Vec<usize> = (0..32).map(|_| 1 + rng.below(48) as usize).collect();
             let chunks = chunk_by_sizes(&text, &sizes);
-            assert_stream_eq(&name, &text, &chunks, &ParseOptions::default());
+            let options = ParseOptions {
+                math: seed % 2 == 1,
+                ..ParseOptions::default()
+            };
+            assert_stream_eq(&name, &text, &chunks, &options);
         }
     }
 }

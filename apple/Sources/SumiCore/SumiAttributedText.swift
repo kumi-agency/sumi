@@ -21,11 +21,16 @@ extension NSAttributedString.Key {
 /// (for example a bold link containing inline code) are combined.
 public enum SumiAttributedText {
     /// Builds the attributed string for `text` in `font` and `color`.
+    ///
+    /// Formulas become images, in text attachments, drawn in the color that
+    /// `resolveColor` gives for their text color: pass one that resolves
+    /// dynamic colors for the view's appearance.
     public static func make(
         _ text: StyledText,
         font: PlatformFont,
         color: PlatformColor,
-        theme: SumiTheme
+        theme: SumiTheme,
+        resolveColor: (PlatformColor) -> CGColor = { $0.cgColor }
     ) -> NSAttributedString {
         let result = NSMutableAttributedString(
             string: text.raw,
@@ -61,6 +66,7 @@ public enum SumiAttributedText {
                 case .link(let url, _): link = url
                 case .image(let url, _): italic = true; dim = true; image = url
                 case .html: dim = true
+                case .math: break
                 }
             }
             let range = NSRange(location: start, length: end - start)
@@ -91,6 +97,48 @@ public enum SumiAttributedText {
                 result.addAttribute(.foregroundColor, value: theme.linkColor, range: range)
             }
         }
+        insertFormulas(text, into: result, font: font, color: color, theme: theme, resolveColor: resolveColor)
         return result
+    }
+
+    /// Replaces the placeholder character of each formula with an image of
+    /// it, or with its source when it cannot be laid out.
+    private static func insertFormulas(
+        _ text: StyledText,
+        into result: NSMutableAttributedString,
+        font: PlatformFont,
+        color: PlatformColor,
+        theme: SumiTheme,
+        resolveColor: (PlatformColor) -> CGColor
+    ) {
+        let formulas: [(location: Int, latex: String, display: Bool)] = text.spans.compactMap {
+            span -> (location: Int, latex: String, display: Bool)? in
+            guard case let .math(latex, display) = span.style, span.utf16End > span.utf16Start,
+                  Int(span.utf16Start) < result.length
+            else { return nil }
+            return (Int(span.utf16Start), latex, display)
+        }
+        // From the end, so that a replacement does not move the formulas
+        // still to be replaced.
+        for formula in formulas.reversed() {
+            let range = NSRange(location: formula.location, length: 1)
+            var attributes = result.attributes(at: formula.location, effectiveRange: nil)
+            let runFont = attributes[.font] as? PlatformFont ?? font
+            let runColor = attributes[.foregroundColor] as? PlatformColor ?? color
+            attributes[.sumiMath] = formula.latex
+            if let attachment = SumiMath.attachment(
+                latex: formula.latex, display: formula.display, fontSize: runFont.pointSize * theme.mathScale,
+                color: resolveColor(runColor)
+            ) {
+                attributes[.attachment] = attachment
+                result.setAttributes(attributes, range: range)
+            } else {
+                let dollars = formula.display ? "$$" : "$"
+                attributes[.font] = theme.codeFont.sumiResized(runFont.pointSize * theme.inlineCodeScale)
+                attributes[.foregroundColor] = theme.secondaryTextColor
+                result.replaceCharacters(
+                    in: range, with: NSAttributedString(string: dollars + formula.latex + dollars, attributes: attributes))
+            }
+        }
     }
 }

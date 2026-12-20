@@ -63,7 +63,13 @@ public final class SumiTable {
     private var cached: Layout?
 
     /// Builds the cells of a table block with `theme`.
-    public init(alignments: [Alignment], header: [StyledText], rows: [TableRow], theme: SumiTheme) {
+    ///
+    /// `resolveColor` resolves the colors of formulas, see
+    /// ``SumiAttributedText/make(_:font:color:theme:resolveColor:)``.
+    public init(
+        alignments: [Alignment], header: [StyledText], rows: [TableRow], theme: SumiTheme,
+        resolveColor: (PlatformColor) -> CGColor = { $0.cgColor }
+    ) {
         let source = [header] + rows.map(\.cells)
         let columns = max(alignments.count, source.map(\.count).max() ?? 0)
         columnCount = columns
@@ -82,7 +88,8 @@ public final class SumiTable {
             for c in 0..<columns {
                 let cell = c < row.count ? row[c] : StyledText(raw: "", spans: [])
                 let text = SumiAttributedText.make(
-                    cell, font: r == 0 ? headerFont : font, color: theme.textColor, theme: theme)
+                    cell, font: r == 0 ? headerFont : font, color: theme.textColor, theme: theme,
+                    resolveColor: resolveColor)
                 let all = NSRange(location: 0, length: text.length)
                 // Measure with the same line spacing that is drawn, but with
                 // natural alignment so one-line widths are not padded.

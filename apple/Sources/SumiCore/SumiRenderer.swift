@@ -87,6 +87,12 @@ public final class SumiRenderer {
     /// alternative text.
     public let images: SumiImageStore
 
+    /// Resolves a color for the view's appearance. Formulas are drawn as
+    /// images, which do not follow dynamic colors by themselves: the views
+    /// set this, and draw formulas again when their appearance changes
+    /// (call ``invalidateAll()`` then).
+    public var resolveColor: (PlatformColor) -> CGColor = { $0.cgColor }
+
     private var cache: [UInt64: (block: Block, text: NSAttributedString, table: SumiTable?)] = [:]
 
     public init(theme: SumiTheme = .default, images: SumiImageStore = SumiImageStore()) {
@@ -283,7 +289,8 @@ public final class SumiRenderer {
         let text = makeText(for: block)
         var table: SumiTable?
         if case .table(let alignments, let header, let rows) = block.kind {
-            table = SumiTable(alignments: alignments, header: header, rows: rows, theme: theme)
+            table = SumiTable(
+                alignments: alignments, header: header, rows: rows, theme: theme, resolveColor: resolveColor)
         }
         cache[block.id] = (block, text, table)
         return (text, table)
@@ -296,7 +303,8 @@ public final class SumiRenderer {
         switch block.kind {
         case .heading(let level):
             result = NSMutableAttributedString(attributedString: SumiAttributedText.make(
-                block.text, font: theme.headingFont(level: Int(level)), color: theme.textColor, theme: theme))
+                block.text, font: theme.headingFont(level: Int(level)), color: theme.textColor, theme: theme,
+                resolveColor: resolveColor))
         case .codeBlock(let language, _):
             result = NSMutableAttributedString(string: block.text.raw, attributes: [
                 .font: theme.codeFont, .foregroundColor: theme.textColor,
@@ -313,12 +321,36 @@ public final class SumiRenderer {
             result = tableText(header: header, rows: rows)
         case .thematicBreak:
             return NSAttributedString()
+        case .math:
+            result = mathText(latex: block.text.raw, paragraph: paragraph)
         default:
             result = NSMutableAttributedString(attributedString: SumiAttributedText.make(
-                block.text, font: theme.bodyFont, color: theme.textColor, theme: theme))
+                block.text, font: theme.bodyFont, color: theme.textColor, theme: theme,
+                resolveColor: resolveColor))
         }
         result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: result.length))
         if images.isEnabled { insertInlineImages(into: result) }
+        return result
+    }
+
+    /// A formula on a line of its own: an image of it in display style,
+    /// centered and shrunk to fit the width when it is wider. Its source in
+    /// code style when it cannot be laid out.
+    private func mathText(latex: String, paragraph: NSMutableParagraphStyle) -> NSMutableAttributedString {
+        let fontSize = theme.bodyFont.pointSize * theme.mathScale
+        guard let attachment = SumiMath.attachment(
+            latex: latex, display: true, fontSize: fontSize, color: resolveColor(theme.textColor))
+        else {
+            return NSMutableAttributedString(string: latex, attributes: [
+                .font: theme.codeFont, .foregroundColor: theme.secondaryTextColor, .sumiMath: latex,
+            ])
+        }
+        paragraph.alignment = .center
+        let result = NSMutableAttributedString(attributedString: NSAttributedString(attachment: attachment))
+        result.addAttributes(
+            [.font: theme.bodyFont, .foregroundColor: theme.textColor, .sumiMath: latex],
+            range: NSRange(location: 0, length: result.length)
+        )
         return result
     }
 

@@ -1,0 +1,41 @@
+---
+source: crates/sumi-core/tests/snapshots.rs
+expression: rendered
+---
+#0 parent=- Heading { level: 1 }
+  "Euler's identity ￼"
+    [17..18) Math { latex: "e^{i\\pi} + 1 = 0", display: false }
+#9984 parent=- Paragraph
+  "Inline ￼, GitLab style ￼, and prices $5 and $10."
+    [7..8) Math { latex: "x^2 + y^2 = r^2", display: false }
+    [23..24) Math { latex: "a+b", display: false }
+#28416 parent=- Math
+  "\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}"
+#43008 parent=- Paragraph
+  "Display math ￼ inside a sentence."
+    [13..14) Math { latex: "\\sum_{i=1}^n i", display: true }
+#56320 parent=- Math
+  "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}"
+#71168 parent=- List { ordered: false, start: 1, tight: true }
+  #71169 parent=71168 ListItem { task: None }
+    #71682 parent=71169 Math
+      "a^2"
+  #73729 parent=71168 ListItem { task: None }
+    #74242 parent=73729 Paragraph
+      "item with ￼"
+        [10..11) Math { latex: "\\alpha", display: false }
+#79360 parent=- BlockQuote
+  #79873 parent=79360 Math
+    "\\beta"
+#82688 parent=- Table [None, None]
+  | "formula" | "value"
+  | "￼" [0..1) Math { latex: "\\pi", display: false } | "3.14"
+#94976 parent=- Paragraph
+  "Escaped $x$ stays text."
+#101888 parent=- Math
+  "E = mc^2"
+#107520 parent=- CodeBlock { language: Some("python"), fenced: true }
+  "x = \"$not math$\""
+
+toc:
+  h1 "Euler's identity $e^{i\\pi} + 1 = 0$" -> #0

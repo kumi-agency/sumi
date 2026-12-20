@@ -46,6 +46,12 @@ sealed interface SumiItemKind {
     data object Rule : SumiItemKind
 
     /**
+     * A formula on a line of its own, drawn in display style; [latex] is its
+     * source. Only produced when the blocks were parsed with `math`.
+     */
+    data class Math(val latex: String) : SumiItemKind
+
+    /**
      * A paragraph that holds nothing but one image, possibly inside a link.
      * Only used when the document has an image slot.
      */
@@ -283,6 +289,7 @@ private fun itemKind(block: Block, blockImages: Boolean): SumiItemKind = when (v
     BlockKind.HtmlBlock -> SumiItemKind.Html
     is BlockKind.Table -> SumiItemKind.Table(kind.alignments, kind.header, kind.rows.map { it.cells })
     BlockKind.ThematicBreak -> SumiItemKind.Rule
+    BlockKind.Math -> SumiItemKind.Math(block.text.raw)
     BlockKind.Paragraph -> blockImage(block).takeIf { blockImages }?.let(SumiItemKind::Image) ?: SumiItemKind.Paragraph
     else -> SumiItemKind.Paragraph
 }

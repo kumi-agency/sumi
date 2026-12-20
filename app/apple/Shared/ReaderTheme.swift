@@ -20,7 +20,7 @@ enum ReaderTheme {
 
     /// How the reader parses: soft breaks as spaces, like a web page, and
     /// highlighted code.
-    static let parseOptions = ParseOptions(softBreak: .space, highlightCode: true)
+    static let parseOptions = ParseOptions(softBreak: .space, highlightCode: true, math: true)
 
     /// The theme for a text size. Both base themes use colors that follow
     /// the appearance, so text and background always match in light and

@@ -54,6 +54,8 @@ internal fun styleRuns(text: StyledText): List<StyleRun> {
                 is SpanStyle.Link -> run.copy(link = style.url)
                 is SpanStyle.Image -> run.copy(italic = true, dim = true)
                 SpanStyle.Html -> run.copy(dim = true)
+                // A formula is drawn over its placeholder character.
+                is SpanStyle.Math -> run
             }
         }
         runs.add(run)

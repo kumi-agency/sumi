@@ -43,6 +43,15 @@ public func highlightLanguages() -> [String] {
     takeValue(sumi_highlight_languages()) { try $0.strings() }
 }
 
+/// Lays out a LaTeX formula in the syntax of KaTeX: the `latex` of a
+/// ``SpanStyle/math(latex:display:)`` span, or the text of a
+/// ``BlockKind/math`` block with `display` set. Throws ``MathError`` when the
+/// formula is invalid.
+public func mathLayout(latex: String, display: Bool) throws -> MathLayout {
+    let response = withUTF8(latex) { sumi_math_layout($0, $1, display) }
+    return try takeValue(response) { try $0.mathResult() }.get()
+}
+
 /// Incremental parser for streaming Markdown, such as LLM output.
 ///
 /// The parser locks internally, so it can be shared across threads; calls on
@@ -126,6 +135,7 @@ private func flags(_ options: ParseOptions?) -> UInt32 {
     if options.softBreak == .newline { flags |= UInt32(SUMI_SOFT_BREAK_NEWLINE) }
     if options.optimisticInline { flags |= UInt32(SUMI_OPTIMISTIC_INLINE) }
     if options.highlightCode { flags |= UInt32(SUMI_HIGHLIGHT_CODE) }
+    if options.math { flags |= UInt32(SUMI_MATH) }
     return flags
 }
 

@@ -14,6 +14,7 @@
 //!
 //! ```text
 //! u8, u32, u64  little-endian
+//! f32           IEEE 754 single precision, little-endian
 //! bool          u8, 0 or 1
 //! str           byte length:u32, then UTF-8
 //! option<T>     u8 0 (none) or 1 followed by T
@@ -27,13 +28,14 @@
 //! `tests/golden`, which all three sides test against.
 
 use crate::{
-    Alignment, Block, BlockKind, CodeToken, CodeTokenKind, Document, SpanStyle, StreamPatch,
-    StyledText, SumiError, TextEdit, TextSpan, TocEntry, TokenEdit,
+    Alignment, Block, BlockKind, CodeToken, CodeTokenKind, Document, MathError, MathFont, MathItem,
+    MathLayout, MathPathCommand, SpanStyle, StreamPatch, StyledText, SumiError, TextEdit, TextSpan,
+    TocEntry, TokenEdit,
 };
 
 /// The format version, the first byte of every response. The Kotlin and
 /// Swift sides refuse responses of any other version.
-pub(crate) const FORMAT_VERSION: u8 = 1;
+pub(crate) const FORMAT_VERSION: u8 = 2;
 
 const STATUS_OK: u8 = 0;
 const STATUS_ERROR: u8 = 1;
@@ -82,6 +84,12 @@ impl Flat for u32 {
 }
 
 impl Flat for u64 {
+    fn write(&self, buf: &mut Vec<u8>) {
+        buf.extend_from_slice(&self.to_le_bytes());
+    }
+}
+
+impl Flat for f32 {
     fn write(&self, buf: &mut Vec<u8>) {
         buf.extend_from_slice(&self.to_le_bytes());
     }
@@ -151,6 +159,7 @@ pub(crate) mod tag {
     pub const HTML_BLOCK: u8 = 6;
     pub const THEMATIC_BREAK: u8 = 7;
     pub const TABLE: u8 = 8;
+    pub const MATH_BLOCK: u8 = 9;
 
     pub const EMPHASIS: u8 = 0;
     pub const STRONG: u8 = 1;
@@ -159,6 +168,21 @@ pub(crate) mod tag {
     pub const LINK: u8 = 4;
     pub const IMAGE: u8 = 5;
     pub const HTML: u8 = 6;
+    pub const MATH: u8 = 7;
+
+    pub const MATH_OK: u8 = 0;
+    pub const MATH_ERROR: u8 = 1;
+
+    pub const GLYPH: u8 = 0;
+    pub const LINE: u8 = 1;
+    pub const RECT: u8 = 2;
+    pub const PATH: u8 = 3;
+
+    pub const MOVE_TO: u8 = 0;
+    pub const LINE_TO: u8 = 1;
+    pub const CUBIC_TO: u8 = 2;
+    pub const QUAD_TO: u8 = 3;
+    pub const CLOSE: u8 = 4;
 }
 
 impl Flat for Document {
@@ -209,6 +233,7 @@ impl Flat for BlockKind {
             }
             BlockKind::HtmlBlock => buf.push(tag::HTML_BLOCK),
             BlockKind::ThematicBreak => buf.push(tag::THEMATIC_BREAK),
+            BlockKind::Math => buf.push(tag::MATH_BLOCK),
             BlockKind::Table {
                 alignments,
                 header,
@@ -270,6 +295,149 @@ impl Flat for SpanStyle {
                 title.write(buf);
             }
             SpanStyle::Html => buf.push(tag::HTML),
+            SpanStyle::Math { latex, display } => {
+                buf.push(tag::MATH);
+                latex.write(buf);
+                display.write(buf);
+            }
+        }
+    }
+}
+
+/// The result of laying out a formula: `MATH_OK` and the layout, or
+/// `MATH_ERROR` and the error message.
+impl Flat for Result<MathLayout, MathError> {
+    fn write(&self, buf: &mut Vec<u8>) {
+        match self {
+            Ok(layout) => {
+                buf.push(tag::MATH_OK);
+                layout.write(buf);
+            }
+            Err(e) => {
+                buf.push(tag::MATH_ERROR);
+                e.message.write(buf);
+            }
+        }
+    }
+}
+
+impl Flat for MathLayout {
+    fn write(&self, buf: &mut Vec<u8>) {
+        self.width.write(buf);
+        self.height.write(buf);
+        self.depth.write(buf);
+        self.items.write(buf);
+    }
+}
+
+/// A font as its number: 0 to 18 for the KaTeX fonts, 255 for the system
+/// font.
+impl Flat for MathFont {
+    fn write(&self, buf: &mut Vec<u8>) {
+        buf.push(self.code());
+    }
+}
+
+impl Flat for MathItem {
+    fn write(&self, buf: &mut Vec<u8>) {
+        match self {
+            MathItem::Glyph {
+                x,
+                y,
+                size,
+                font,
+                char,
+                color,
+            } => {
+                buf.push(tag::GLYPH);
+                x.write(buf);
+                y.write(buf);
+                size.write(buf);
+                font.write(buf);
+                char.write(buf);
+                color.write(buf);
+            }
+            MathItem::Line {
+                x,
+                y,
+                width,
+                thickness,
+                dashed,
+                color,
+            } => {
+                buf.push(tag::LINE);
+                x.write(buf);
+                y.write(buf);
+                width.write(buf);
+                thickness.write(buf);
+                dashed.write(buf);
+                color.write(buf);
+            }
+            MathItem::Rect {
+                x,
+                y,
+                width,
+                height,
+                color,
+            } => {
+                buf.push(tag::RECT);
+                x.write(buf);
+                y.write(buf);
+                width.write(buf);
+                height.write(buf);
+                color.write(buf);
+            }
+            MathItem::Path {
+                x,
+                y,
+                fill,
+                commands,
+                color,
+            } => {
+                buf.push(tag::PATH);
+                x.write(buf);
+                y.write(buf);
+                fill.write(buf);
+                commands.write(buf);
+                color.write(buf);
+            }
+        }
+    }
+}
+
+impl Flat for MathPathCommand {
+    fn write(&self, buf: &mut Vec<u8>) {
+        match *self {
+            MathPathCommand::MoveTo { x, y } => {
+                buf.push(tag::MOVE_TO);
+                x.write(buf);
+                y.write(buf);
+            }
+            MathPathCommand::LineTo { x, y } => {
+                buf.push(tag::LINE_TO);
+                x.write(buf);
+                y.write(buf);
+            }
+            MathPathCommand::CubicTo {
+                x1,
+                y1,
+                x2,
+                y2,
+                x,
+                y,
+            } => {
+                buf.push(tag::CUBIC_TO);
+                for v in [x1, y1, x2, y2, x, y] {
+                    v.write(buf);
+                }
+            }
+            MathPathCommand::QuadTo { x1, y1, x, y } => {
+                buf.push(tag::QUAD_TO);
+                for v in [x1, y1, x, y] {
+                    v.write(buf);
+                }
+            }
+            MathPathCommand::Close => buf.push(tag::CLOSE),
         }
     }
 }
@@ -391,7 +559,8 @@ mod golden {
         ```rust\nfn main() { let s = \"👋\"; } // hi\n```\n\n\
         ```\nno language\n```\n\n    indented\n\n\
         <div>\nhtml\n</div>\n\n---\n\n\
-        | a | *b* | c | d |\n|---|:--|:-:|--:|\n| 1 | 2 | `3` | 4 |\n";
+        | a | *b* | c | d |\n|---|:--|:-:|--:|\n| 1 | 2 | `3` | 4 |\n\n\
+        Inline $x^2$ and $$\\sum$$ math, $5\n\n$$\n\\frac{a}{b}\n$$\n";
 
     const STREAM: &str = "Intro **bold** and *more [ref][r]\n\n\
         ```kotlin\nval x = 1 // one\nval y = \"two\"\n```\n\n\
@@ -402,6 +571,7 @@ mod golden {
             soft_break: SoftBreak::Newline,
             optimistic_inline: true,
             highlight_code: true,
+            math: true,
         }
     }
 
@@ -508,6 +678,7 @@ mod golden {
                 ),
                 BlockKind::HtmlBlock => out.push_str("HtmlBlock"),
                 BlockKind::ThematicBreak => out.push_str("ThematicBreak"),
+                BlockKind::Math => out.push_str("Math"),
                 BlockKind::Table {
                     alignments,
                     header,
@@ -580,6 +751,175 @@ mod golden {
                     record(out, "Image", &[("url", url), ("title", title)]);
                 }
                 SpanStyle::Html => out.push_str("Html"),
+                SpanStyle::Math { latex, display } => {
+                    record(out, "Math", &[("latex", latex), ("display", display)]);
+                }
+            }
+        }
+    }
+
+    /// Kotlin's `Float.toString()` for the values the golden files use:
+    /// a decimal point always, no exponent.
+    impl Kt for f32 {
+        fn kt(&self, out: &mut String) {
+            assert!(
+                *self == 0.0 || (self.abs() >= 1e-3 && self.abs() < 1e7),
+                "golden floats must print without an exponent"
+            );
+            let s = format!("{self}");
+            out.push_str(&s);
+            if !s.contains('.') {
+                out.push_str(".0");
+            }
+        }
+    }
+
+    impl Kt for Result<MathLayout, MathError> {
+        fn kt(&self, out: &mut String) {
+            match self {
+                Ok(layout) => layout.kt(out),
+                Err(e) => record(out, "MathError", &[("message", &e.message)]),
+            }
+        }
+    }
+
+    impl Kt for MathLayout {
+        fn kt(&self, out: &mut String) {
+            record(
+                out,
+                "MathLayout",
+                &[
+                    ("width", &self.width),
+                    ("height", &self.height),
+                    ("depth", &self.depth),
+                    ("items", &self.items),
+                ],
+            );
+        }
+    }
+
+    impl Kt for MathFont {
+        fn kt(&self, out: &mut String) {
+            // SCREAMING_SNAKE_CASE of the variant, as the Kotlin enum.
+            let name = format!("{self:?}");
+            let mut kotlin = String::new();
+            for (i, c) in name.chars().enumerate() {
+                if c.is_uppercase() && i > 0 {
+                    kotlin.push('_');
+                }
+                kotlin.push(c.to_ascii_uppercase());
+            }
+            out.push_str(&kotlin);
+        }
+    }
+
+    impl Kt for MathItem {
+        fn kt(&self, out: &mut String) {
+            match self {
+                MathItem::Glyph {
+                    x,
+                    y,
+                    size,
+                    font,
+                    char,
+                    color,
+                } => record(
+                    out,
+                    "Glyph",
+                    &[
+                        ("x", x),
+                        ("y", y),
+                        ("size", size),
+                        ("font", font),
+                        ("char", char),
+                        ("color", color),
+                    ],
+                ),
+                MathItem::Line {
+                    x,
+                    y,
+                    width,
+                    thickness,
+                    dashed,
+                    color,
+                } => record(
+                    out,
+                    "Line",
+                    &[
+                        ("x", x),
+                        ("y", y),
+                        ("width", width),
+                        ("thickness", thickness),
+                        ("dashed", dashed),
+                        ("color", color),
+                    ],
+                ),
+                MathItem::Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                    color,
+                } => record(
+                    out,
+                    "Rect",
+                    &[
+                        ("x", x),
+                        ("y", y),
+                        ("width", width),
+                        ("height", height),
+                        ("color", color),
+                    ],
+                ),
+                MathItem::Path {
+                    x,
+                    y,
+                    fill,
+                    commands,
+                    color,
+                } => record(
+                    out,
+                    "Path",
+                    &[
+                        ("x", x),
+                        ("y", y),
+                        ("fill", fill),
+                        ("commands", commands),
+                        ("color", color),
+                    ],
+                ),
+            }
+        }
+    }
+
+    impl Kt for MathPathCommand {
+        fn kt(&self, out: &mut String) {
+            match self {
+                MathPathCommand::MoveTo { x, y } => record(out, "MoveTo", &[("x", x), ("y", y)]),
+                MathPathCommand::LineTo { x, y } => record(out, "LineTo", &[("x", x), ("y", y)]),
+                MathPathCommand::CubicTo {
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    x,
+                    y,
+                } => record(
+                    out,
+                    "CubicTo",
+                    &[
+                        ("x1", x1),
+                        ("y1", y1),
+                        ("x2", x2),
+                        ("y2", y2),
+                        ("x", x),
+                        ("y", y),
+                    ],
+                ),
+                MathPathCommand::QuadTo { x1, y1, x, y } => {
+                    record(out, "QuadTo", &[("x1", x1), ("y1", y1), ("x", x), ("y", y)])
+                }
+                MathPathCommand::Close => out.push_str("Close"),
             }
         }
     }
@@ -713,7 +1053,7 @@ mod golden {
             .iter()
             .map(|b| std::mem::discriminant(&b.kind))
             .collect();
-        assert_eq!(kinds.len(), 9);
+        assert_eq!(kinds.len(), 10);
         golden.push(&doc);
         golden.push(&crate::parse(String::new(), None));
         golden.check("document");
@@ -759,6 +1099,75 @@ mod golden {
         let mut buf = Vec::new();
         panic(&mut buf, "boom 💥");
         golden.push_raw(buf, "InternalException: boom 💥");
+
+        // A hand-made layout with one item of each kind and every path
+        // command, in values that print the same in Rust and Kotlin, then a
+        // real layout's error.
+        let layout: Result<MathLayout, MathError> = Ok(MathLayout {
+            width: 2.5,
+            height: 1.25,
+            depth: 0.5,
+            items: vec![
+                MathItem::Glyph {
+                    x: 0.0,
+                    y: 1.25,
+                    size: 0.75,
+                    font: MathFont::MathItalic,
+                    char: 'x' as u32,
+                    color: None,
+                },
+                MathItem::Glyph {
+                    x: 1.0,
+                    y: 1.25,
+                    size: 1.0,
+                    font: MathFont::System,
+                    char: '速' as u32,
+                    color: Some(0xFF00_00FF),
+                },
+                MathItem::Line {
+                    x: 0.125,
+                    y: 1.5,
+                    width: 2.0,
+                    thickness: 0.0625,
+                    dashed: true,
+                    color: None,
+                },
+                MathItem::Rect {
+                    x: -0.25,
+                    y: 0.0,
+                    width: 0.125,
+                    height: 1.75,
+                    color: Some(0x0000_80FF),
+                },
+                MathItem::Path {
+                    x: 0.5,
+                    y: 0.25,
+                    fill: true,
+                    commands: vec![
+                        MathPathCommand::MoveTo { x: 0.0, y: 0.0 },
+                        MathPathCommand::LineTo { x: 1.0, y: 0.5 },
+                        MathPathCommand::CubicTo {
+                            x1: 1.5,
+                            y1: 0.5,
+                            x2: 2.0,
+                            y2: 1.0,
+                            x: 2.0,
+                            y: 1.5,
+                        },
+                        MathPathCommand::QuadTo {
+                            x1: 1.0,
+                            y1: 2.0,
+                            x: 0.0,
+                            y: 1.5,
+                        },
+                        MathPathCommand::Close,
+                    ],
+                    color: None,
+                },
+            ],
+        });
+        golden.push(&layout);
+        golden.push(&crate::math_layout(r"\frac{1}{".into(), false));
         golden.check("other");
     }
 

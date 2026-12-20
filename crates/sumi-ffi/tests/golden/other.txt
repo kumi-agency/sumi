@@ -4,3 +4,5 @@
 null
 AlreadyFinished
 InternalException: boom 💥
+MathLayout(width=2.5, height=1.25, depth=0.5, items=[Glyph(x=0.0, y=1.25, size=0.75, font=MATH_ITALIC, char=120, color=null), Glyph(x=1.0, y=1.25, size=1.0, font=SYSTEM, char=36895, color=4278190335), Line(x=0.125, y=1.5, width=2.0, thickness=0.0625, dashed=true, color=null), Rect(x=-0.25, y=0.0, width=0.125, height=1.75, color=33023), Path(x=0.5, y=0.25, fill=true, commands=[MoveTo(x=0.0, y=0.0), LineTo(x=1.0, y=0.5), CubicTo(x1=1.5, y1=0.5, x2=2.0, y2=1.0, x=2.0, y=1.5), QuadTo(x1=1.0, y1=2.0, x=0.0, y=1.5), Close], color=null)])
+MathError(message=ParseError at position 9: Unexpected end of input in a macro argument)

@@ -72,6 +72,21 @@ static void test_functions(void) {
     CHECK(u32_at(languages.data + 2) > 10);
     sumi_buffer_free(languages);
 
+    /* Math: an ok result (tag 0) with a width, and an error (tag 1). */
+    const char *md_math = "Area $\\pi r^2$\n";
+    CHECK(status_of(sumi_parse(bytes(md_math), strlen(md_math), SUMI_MATH)) == 0);
+    const char *formula = "\\frac{a}{b}";
+    SumiBuffer layout = sumi_math_layout(bytes(formula), strlen(formula), true);
+    CHECK(layout.data[1] == 0 && layout.data[2] == 0);
+    float width;
+    memcpy(&width, layout.data + 3, sizeof width); /* little-endian hosts */
+    CHECK(width > 0.5f && width < 3.0f);
+    sumi_buffer_free(layout);
+    SumiBuffer invalid = sumi_math_layout(bytes("\\frac{"), 6, false);
+    CHECK(invalid.data[1] == 0 && invalid.data[2] == 1);
+    sumi_buffer_free(invalid);
+    CHECK(status_of(sumi_math_layout(NULL, 0, false)) == 0);
+
     /* Misuse is reported, not undefined behavior. */
     CHECK(status_of(sumi_parse(NULL, 5, 0)) == 2);
     CHECK(status_of(sumi_parser_document(NULL)) == 2);

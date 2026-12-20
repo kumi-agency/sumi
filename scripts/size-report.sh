@@ -5,8 +5,9 @@
 #
 # Builds stripped release libraries with cargo-ndk, like build-android.sh,
 # for these feature sets: JNI with no highlighting, a few common languages,
-# and every language (the Android default).
-# Fails if the default arm64-v8a library reaches 1 MB (1,000,000 bytes).
+# every language, and every language with math layout (the Android default).
+# Fails if the arm64-v8a library without math reaches 1 MB (1,000,000
+# bytes), or the default one 2.5 MB: math layout adds about 1.3 MB.
 # Without ANDROID_NDK_HOME and cargo-ndk it measures the host library
 # instead, and checks no limit.
 set -euo pipefail
@@ -20,9 +21,11 @@ jni="--no-default-features --features jni"
 configs=(
   "none|$jni"
   "rust,swift,kotlin,javascript,python,shell,json|$jni,sumi-highlight/rust,sumi-highlight/swift,sumi-highlight/kotlin,sumi-highlight/javascript,sumi-highlight/python,sumi-highlight/shell,sumi-highlight/json"
-  "all (default)|$jni,highlight"
+  "all|$jni,highlight"
+  "all, and math (default)|$jni,highlight,math"
 )
 limit=1000000
+math_limit=2500000
 abis=(arm64-v8a armeabi-v7a x86_64 x86)
 
 size_of() { wc -c <"$1" | tr -d ' '; }
@@ -57,7 +60,7 @@ else
 fi
 
 {
-  echo "### libsumi_ffi size (JNI build) by highlighting languages"
+  echo "### libsumi_ffi size (JNI build) by highlighting languages and math"
   echo
   header="| Languages |"
   rule="| :--- |"
@@ -83,11 +86,14 @@ fi
   done
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-if [ -n "${sizes["2,arm64-v8a"]:-}" ]; then
-  size=${sizes["2,arm64-v8a"]}
-  if [ "$size" -ge "$limit" ]; then
-    echo "arm64-v8a libsumi_ffi.so is $size bytes, over the $limit byte limit" >&2
+check() { # config limit what
+  local size=${sizes["$1,arm64-v8a"]:-}
+  [ -n "$size" ] || return 0
+  if [ "$size" -ge "$2" ]; then
+    echo "arm64-v8a libsumi_ffi.so $3 is $size bytes, over the $2 byte limit" >&2
     exit 1
   fi
-  echo "arm64-v8a libsumi_ffi.so: $size bytes, under the $limit byte limit"
-fi
+  echo "arm64-v8a libsumi_ffi.so $3: $size bytes, under the $2 byte limit"
+}
+check 2 "$limit" "without math"
+check 3 "$math_limit" "with math"

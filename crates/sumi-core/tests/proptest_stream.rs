@@ -64,6 +64,13 @@ const LINES: &[&str] = &[
     "<https://auto.example>",
     "[inline](https://example.com \"t\") link",
     "**[bold link with `code`](https://example.com)**",
+    "Euler $e^{i\\pi} + 1 = 0$ and $`a+b`$",
+    "$$",
+    "\\frac{a}{b} = $$",
+    "$$x^2$$",
+    "costs $5 and $10",
+    "```math",
+    "- $$\\int_0^1 f$$",
 ];
 
 const ENDINGS: &[&str] = &["\n", "\n", "\n", "\n", "\r\n", "\r"];
@@ -105,7 +112,15 @@ proptest! {
         let opts = ParseOptions {
             soft_break: SoftBreak::Newline,
             optimistic_inline: true,
+            math: true,
         };
         assert_stream_eq("generated", &doc, &chunk_by_char(&doc), &opts);
+    }
+
+    #[test]
+    fn random_chunks_with_math_match_parse(doc in document(), sizes in prop::collection::vec(1usize..24, 1..16)) {
+        let chunks = chunk_by_sizes(&doc, &sizes);
+        let opts = ParseOptions { math: true, ..ParseOptions::default() };
+        assert_stream_eq("generated", &doc, &chunks, &opts);
     }
 }

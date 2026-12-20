@@ -32,7 +32,8 @@ What it does today:
   remembers which file was read last. Links to other files in the folder
   open in the same window.
 - Renders with `SumiAppKit`: tables, task lists, images, highlighted code
-  with a copy button, selectable text.
+  with a copy button, math formulas (`$...$`, `$$...$$` and `math` code
+  blocks), selectable text.
 - An outline of the headings in the sidebar, following the section being
   read; click a heading to go to it.
 - Find in the document with the system's find bar: Edit > Find > Find…
@@ -153,7 +154,8 @@ What it does today:
   refresh button. Recent folders are on the home screen and stay readable
   after a restart; one that is gone or can no longer be read is dropped.
 - Renders with `sumi-compose`: tables, task lists, highlighted code with a
-  copy button, selectable text. Images over HTTPS and `data:` images
+  copy button, math formulas (`$...$`, `$$...$$` and `math` code blocks),
+  selectable text. Images over HTTPS and `data:` images
   are shown, and so are images next to a file of an opened folder
   (`![](images/a.png)`). A file opened on its own gives no access to the
   files next to it, so its images show their alternative text.
@@ -228,7 +230,8 @@ What it does today:
   on the home screen above recent files and stay readable after a
   restart; one that is gone says so and can be removed.
 - Renders with `SumiUIKit`: tables, task lists, highlighted code with a
-  copy button, selectable text, web and `data:` images.
+  copy button, math formulas (`$...$`, `$$...$$` and `math` code blocks),
+  selectable text, web and `data:` images.
 - Contents: the headings of the file. On an iPhone, and in narrow iPad
   windows, the Contents button opens them in a sheet; on an iPad (any
   window with the regular width) they stay beside the text, and the same

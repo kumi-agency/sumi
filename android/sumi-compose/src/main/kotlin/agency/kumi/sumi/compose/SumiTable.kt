@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -86,13 +87,24 @@ internal fun TableBlock(kind: SumiItemKind.Table, theme: SumiTheme, onLinkTap: (
         }
     }
     // Cells are numbered row by row from the header, as find matches count them.
-    val cells = remember(plainCells, theme, find) {
+    val found = remember(plainCells, theme, find) {
         if (find == null) {
             plainCells
         } else {
             plainCells.mapIndexed { i, text -> text.withFindMatches(find.matchesIn(i), find.current, theme) }
         }
     }
+    // Formulas in cells, drawn over their placeholder characters.
+    val assets = LocalContext.current.assets
+    val withMath = remember(found, kind, theme) {
+        val empty = StyledText("", emptyList())
+        val source = listOf(kind.header) + kind.rows
+        found.mapIndexed { i, text ->
+            val cell = source[i / maxOf(columns, 1)].getOrNull(i % maxOf(columns, 1)) ?: empty
+            text.withInlineMath(inlineFormulas(cell), theme, assets, theme.textColor)
+        }
+    }
+    val cells = withMath.map { it.first }
     val reveal = find?.reveal
     val revealer = rememberMatchRevealer(reveal)
     val grid = remember { TableGrid() }
@@ -128,6 +140,7 @@ internal fun TableBlock(kind: SumiItemKind.Table, theme: SumiTheme, onLinkTap: (
                 },
             content = {
                 for ((i, text) in cells.withIndex()) {
+                    val mathContent = withMath[i].second
                     val column = i % columns
                     val revealHere = revealer?.takeIf { reveal?.match?.cell == i }
                     BasicText(
@@ -143,6 +156,7 @@ internal fun TableBlock(kind: SumiItemKind.Table, theme: SumiTheme, onLinkTap: (
                             )
                             .then(revealHere?.modifier ?: Modifier),
                         onTextLayout = revealHere?.onTextLayout,
+                        inlineContent = mathContent,
                     )
                 }
             },

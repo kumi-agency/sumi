@@ -27,4 +27,16 @@ pub struct ParseOptions {
     /// identical to [`parse`](crate::parse). One-pass parsing ignores this
     /// option.
     pub optimistic_inline: bool,
+    /// Recognize LaTeX math: `$inline$`, `$$display$$` and fenced code
+    /// blocks with the language `math`.
+    ///
+    /// Inline math becomes one U+FFFC OBJECT REPLACEMENT CHARACTER in
+    /// [`StyledText::raw`](crate::StyledText::raw) with a
+    /// [`SpanStyle::Math`](crate::SpanStyle::Math) span over it that holds
+    /// the LaTeX source. A paragraph that holds nothing but one `$$...$$`,
+    /// and a `math` code block, become a [`BlockKind::Math`](crate::BlockKind::Math)
+    /// block whose text is the LaTeX source.
+    ///
+    /// Off by default: with it off, dollar signs are plain text.
+    pub math: bool,
 }

@@ -1,0 +1,28 @@
+[package]
+name = "sumi-math"
+description = "LaTeX math layout for Sumi: a KaTeX-compatible formula as a list of glyphs, rules and paths, for native drawing."
+readme = "../../README.md"
+keywords = ["latex", "math", "katex", "markdown"]
+categories = ["text-processing", "rendering"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["layout"]
+# The layout engine, about 1.3 MB of native code. Without it the types stay
+# and `layout` returns an error, so that bindings can leave math out.
+layout = ["dep:ratex-parser", "dep:ratex-layout", "dep:ratex-types"]
+
+[dependencies]
+# RaTeX (MIT): a KaTeX-compatible math layout engine in pure Rust. Without
+# its default `mhchem` feature, which pulls in two regex crates.
+ratex-parser = { version = "0.1.16", default-features = false, optional = true }
+ratex-layout = { version = "0.1.16", default-features = false, optional = true }
+ratex-types = { version = "0.1.16", optional = true }

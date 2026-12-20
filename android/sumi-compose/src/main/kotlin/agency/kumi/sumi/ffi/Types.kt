@@ -79,6 +79,12 @@ sealed class BlockKind {
     /** A thematic break. */
     data object ThematicBreak : BlockKind()
 
+    /**
+     * A formula on a line of its own; `text.raw` holds the LaTeX source. Lay
+     * it out with [mathLayout] in display style.
+     */
+    data object Math : BlockKind()
+
     /** A GFM table. */
     data class Table(
         val alignments: List<Alignment>,
@@ -155,6 +161,14 @@ sealed class SpanStyle {
 
     data object Html : SpanStyle()
 
+    /**
+     * A formula within the text. The range covers one U+FFFC character that
+     * stands for it; lay it out with [mathLayout].
+     */
+    data class Math(val latex: String, val display: Boolean) : SpanStyle() {
+        companion object
+    }
+
     companion object
 }
 
@@ -198,6 +212,11 @@ data class ParseOptions(
      * [TextEdit.tokens].
      */
     var highlightCode: Boolean = false,
+    /**
+     * Recognize LaTeX math: `$...$`, `$$...$$` and `math` code blocks. Off by
+     * default, so that dollar signs stay text.
+     */
+    var math: Boolean = false,
 ) {
     companion object
 }
@@ -326,3 +345,118 @@ sealed class SumiException : Exception() {
  * indicates a bug in sumi.
  */
 class InternalException(message: String) : Exception(message)
+
+/**
+ * A laid out formula, from [mathLayout].
+ *
+ * Coordinates are in em, the font size of the surrounding text: multiply by
+ * the font size to draw. The origin is the top left corner and y grows
+ * downwards; the baseline is at `y = height`.
+ */
+data class MathLayout(
+    /** Width of the formula. */
+    val width: Float,
+    /** Height above the baseline. */
+    val height: Float,
+    /** Depth below the baseline. */
+    val depth: Float,
+    /** What to draw, in order. */
+    val items: List<MathItem>,
+) {
+    companion object {
+        /** The width, in em, of the line that strokes an unfilled path. */
+        const val STROKE_WIDTH: Float = 0.04f
+    }
+}
+
+/**
+ * One drawing command of a [MathLayout]. `color` is `null` for the color of
+ * the surrounding text, or an explicit color as `0xRRGGBBAA`.
+ */
+sealed class MathItem {
+    /** A character of a math font, with its baseline origin at ([x], [y]) and a font size of [size] em. */
+    data class Glyph(
+        val x: Float,
+        val y: Float,
+        val size: Float,
+        val font: MathFont,
+        val char: UInt,
+        val color: UInt?,
+    ) : MathItem()
+
+    /** A horizontal rule centered on [y]. */
+    data class Line(
+        val x: Float,
+        val y: Float,
+        val width: Float,
+        val thickness: Float,
+        val dashed: Boolean,
+        val color: UInt?,
+    ) : MathItem()
+
+    /** A filled rectangle; ([x], [y]) is its top left corner. */
+    data class Rect(val x: Float, val y: Float, val width: Float, val height: Float, val color: UInt?) : MathItem()
+
+    /**
+     * A path with its [commands] relative to ([x], [y]). Fill each subpath on
+     * its own when [fill] is set; otherwise stroke it with a line of
+     * [MathLayout.STROKE_WIDTH] em.
+     */
+    data class Path(
+        val x: Float,
+        val y: Float,
+        val fill: Boolean,
+        val commands: List<MathPathCommand>,
+        val color: UInt?,
+    ) : MathItem()
+}
+
+/** A command of a [MathItem.Path]. */
+sealed class MathPathCommand {
+    data class MoveTo(val x: Float, val y: Float) : MathPathCommand()
+
+    data class LineTo(val x: Float, val y: Float) : MathPathCommand()
+
+    data class CubicTo(
+        val x1: Float,
+        val y1: Float,
+        val x2: Float,
+        val y2: Float,
+        val x: Float,
+        val y: Float,
+    ) : MathPathCommand()
+
+    data class QuadTo(val x1: Float, val y1: Float, val x: Float, val y: Float) : MathPathCommand()
+
+    data object Close : MathPathCommand()
+}
+
+/**
+ * The fonts of formulas: KaTeX's, whose files are `KaTeX_<katexName>.ttf`,
+ * and [SYSTEM], the platform's font for characters that KaTeX's fonts lack.
+ */
+enum class MathFont(val katexName: String?) {
+    AMS_REGULAR("AMS-Regular"),
+    CALIGRAPHIC_REGULAR("Caligraphic-Regular"),
+    FRAKTUR_REGULAR("Fraktur-Regular"),
+    FRAKTUR_BOLD("Fraktur-Bold"),
+    MAIN_BOLD("Main-Bold"),
+    MAIN_BOLD_ITALIC("Main-BoldItalic"),
+    MAIN_ITALIC("Main-Italic"),
+    MAIN_REGULAR("Main-Regular"),
+    MATH_BOLD_ITALIC("Math-BoldItalic"),
+    MATH_ITALIC("Math-Italic"),
+    SANS_SERIF_BOLD("SansSerif-Bold"),
+    SANS_SERIF_ITALIC("SansSerif-Italic"),
+    SANS_SERIF_REGULAR("SansSerif-Regular"),
+    SCRIPT_REGULAR("Script-Regular"),
+    SIZE1_REGULAR("Size1-Regular"),
+    SIZE2_REGULAR("Size2-Regular"),
+    SIZE3_REGULAR("Size3-Regular"),
+    SIZE4_REGULAR("Size4-Regular"),
+    TYPEWRITER_REGULAR("Typewriter-Regular"),
+    SYSTEM(null),
+}
+
+/** A formula that could not be laid out, from [mathLayout]. */
+class MathException(message: String) : Exception(message)

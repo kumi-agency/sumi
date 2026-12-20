@@ -83,6 +83,9 @@ pub enum BlockKind {
     HtmlBlock,
     /// A thematic break.
     ThematicBreak,
+    /// A formula on a line of its own; `text.raw` holds the LaTeX source.
+    /// Lay it out with [`math_layout`] in display style.
+    Math,
     /// A GFM table.
     Table {
         alignments: Vec<Alignment>,
@@ -128,9 +131,21 @@ pub enum SpanStyle {
     Strong,
     Strikethrough,
     Code,
-    Link { url: String, title: String },
-    Image { url: String, title: String },
+    Link {
+        url: String,
+        title: String,
+    },
+    Image {
+        url: String,
+        title: String,
+    },
     Html,
+    /// A formula within the text. The range covers one U+FFFC character
+    /// that stands for it; lay it out with [`math_layout`].
+    Math {
+        latex: String,
+        display: bool,
+    },
 }
 
 /// One entry of the heading outline.
@@ -162,6 +177,8 @@ pub struct ParseOptions {
     /// tokens of an open code block are updated incrementally and sent in
     /// [`TextEdit::tokens`].
     pub highlight_code: bool,
+    /// Recognize LaTeX math: `$...$`, `$$...$$` and `math` code blocks.
+    pub math: bool,
 }
 
 /// An incremental update from [`StreamParser`].
@@ -247,6 +264,8 @@ pub(crate) const SOFT_BREAK_NEWLINE: u32 = 1;
 pub(crate) const OPTIMISTIC_INLINE: u32 = 2;
 /// Option bit: [`ParseOptions::highlight_code`].
 pub(crate) const HIGHLIGHT_CODE: u32 = 4;
+/// Option bit: [`ParseOptions::math`].
+pub(crate) const MATH: u32 = 8;
 
 /// The options that the option bits of the C and JNI exports stand for.
 /// Unknown bits are ignored.
@@ -260,6 +279,7 @@ pub(crate) fn options_from_flags(flags: u32) -> Option<ParseOptions> {
         },
         optimistic_inline: flags & OPTIMISTIC_INLINE != 0,
         highlight_code: flags & HIGHLIGHT_CODE != 0,
+        math: flags & MATH != 0,
     })
 }
 
@@ -287,6 +307,15 @@ fn code_language(b: &sumi_core::Block) -> Option<&str> {
         sumi_core::BlockKind::CodeBlock { language, .. } => Some(language.as_deref().unwrap_or("")),
         _ => None,
     }
+}
+
+pub use sumi_math::{MathError, MathFont, MathItem, MathLayout, PathCommand as MathPathCommand};
+
+/// Lays out a LaTeX formula: the `latex` of a [`SpanStyle::Math`], or the
+/// text of a [`BlockKind::Math`] block with `display` set. See
+/// [`sumi_math::layout`].
+pub fn math_layout(latex: String, display: bool) -> Result<MathLayout, MathError> {
+    sumi_math::layout(&latex, display)
 }
 
 /// Sets the checkbox of the GFM task list item `block_id` in `markdown`.
@@ -534,6 +563,7 @@ impl From<ParseOptions> for sumi_core::ParseOptions {
                 SoftBreak::Newline => sumi_core::SoftBreak::Newline,
             },
             optimistic_inline: o.optimistic_inline,
+            math: o.math,
         }
     }
 }
@@ -579,6 +609,7 @@ impl From<sumi_core::BlockKind> for BlockKind {
             K::CodeBlock { language, fenced } => Self::CodeBlock { language, fenced },
             K::HtmlBlock => Self::HtmlBlock,
             K::ThematicBreak => Self::ThematicBreak,
+            K::Math => Self::Math,
             K::Table {
                 alignments,
                 header,
@@ -638,6 +669,7 @@ impl From<sumi_core::SpanStyle> for SpanStyle {
             S::Link { url, title } => Self::Link { url, title },
             S::Image { url, title } => Self::Image { url, title },
             S::Html => Self::Html,
+            S::Math { latex, display } => Self::Math { latex, display },
         }
     }
 }

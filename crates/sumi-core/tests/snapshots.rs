@@ -4,7 +4,7 @@ mod common;
 
 use std::fmt::Write;
 
-use sumi_core::{parse, Block, BlockKind, SpanStyle, StyledText};
+use sumi_core::{parse_with_options, Block, BlockKind, ParseOptions, SpanStyle, StyledText};
 
 /// A compact, readable rendering of the IR for snapshots.
 fn render(blocks: &[Block]) -> String {
@@ -75,7 +75,12 @@ fn style(s: &SpanStyle) -> String {
 #[test]
 fn fixture_snapshots() {
     for (name, text) in common::fixtures() {
-        let doc = parse(&text);
+        // Math is opt-in; only its own fixture turns it on.
+        let options = ParseOptions {
+            math: name.starts_with("math"),
+            ..ParseOptions::default()
+        };
+        let doc = parse_with_options(&text, &options);
         let mut rendered = render(&doc.blocks);
         if !doc.toc.is_empty() {
             rendered.push_str("\ntoc:\n");

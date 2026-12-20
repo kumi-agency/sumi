@@ -11,6 +11,10 @@ import agency.kumi.sumi.ffi.StyledText
 import agency.kumi.sumi.ffi.SumiException
 import agency.kumi.sumi.ffi.highlightCode
 import agency.kumi.sumi.ffi.highlightLanguages
+import agency.kumi.sumi.ffi.MathException
+import agency.kumi.sumi.ffi.MathFont
+import agency.kumi.sumi.ffi.MathItem
+import agency.kumi.sumi.ffi.mathLayout
 import agency.kumi.sumi.ffi.parse
 import agency.kumi.sumi.ffi.setTaskChecked
 
@@ -130,6 +134,25 @@ fun main(args: Array<String>) {
     repeat(3) {
         System.gc()
         Thread.sleep(50)
+    }
+
+    // Math: opt-in parsing, and layouts.
+    val mathSource = "Area \$\\pi r^2\$, costs \$5\n\n\$\$\n\\frac{a}{b}\n\$\$\n"
+    check(parse(mathSource).blocks[0].text.raw == "Area \$\\pi r^2\$, costs \$5", "math is off by default")
+    val math = parse(mathSource, ParseOptions(softBreak = SoftBreak.SPACE, math = true))
+    check(math.blocks[0].text.raw == "Area \uFFFC, costs \$5", "inline math placeholder")
+    check(math.blocks[0].text.spans[0].style == SpanStyle.Math("\\pi r^2", false), "inline math span")
+    check(math.blocks[1].kind == BlockKind.Math && math.blocks[1].text.raw == "\\frac{a}{b}", "math block")
+    val layout = mathLayout("\\frac{a}{b}", display = true)
+    check(layout.width > 0f && layout.depth > 0f, "math layout size")
+    check(layout.items.any { it is MathItem.Line }, "fraction bar")
+    check(layout.items.any { it is MathItem.Glyph && it.font == MathFont.MATH_ITALIC && it.char == 'a'.code.toUInt() }, "glyph")
+    check(mathLayout("\\text{速}", display = false).items.any { it is MathItem.Glyph && it.font == MathFont.SYSTEM }, "system font")
+    try {
+        mathLayout("\\frac{a}{", display = false)
+        throw AssertionError("an invalid formula laid out")
+    } catch (e: MathException) {
+        // expected
     }
 
     println("Kotlin bindings OK: ${doc.blocks.size} blocks, ${lastSeq} patches")

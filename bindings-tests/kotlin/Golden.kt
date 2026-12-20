@@ -3,6 +3,7 @@
 // form, so that the Kotlin decoder and the Rust encoder cannot drift apart.
 import agency.kumi.sumi.ffi.FlatDecoder
 import agency.kumi.sumi.ffi.InternalException
+import agency.kumi.sumi.ffi.MathException
 import agency.kumi.sumi.ffi.SumiException
 import java.io.File
 import java.nio.ByteBuffer
@@ -28,6 +29,8 @@ private fun checkFile(dir: File, name: String, read: (Int, ByteArray) -> Any?) {
             e::class.simpleName
         } catch (e: InternalException) {
             "InternalException: ${e.message}"
+        } catch (e: MathException) {
+            "MathError(message=${e.message})"
         }
     }.joinToString("") { "$it\n" }
     val expected = File(dir, "$name.txt").readText()
@@ -44,6 +47,7 @@ fun checkGolden(dir: File) {
         when (i) {
             0 -> FlatDecoder.decode(bytes) { codeTokens() }
             1 -> FlatDecoder.decode(bytes) { strings() }
+            6, 7 -> FlatDecoder.decode(bytes) { mathLayout() }
             else -> FlatDecoder.decode(bytes) { optionalString() }
         }
     }

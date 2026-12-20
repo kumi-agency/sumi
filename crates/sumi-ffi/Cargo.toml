@@ -17,16 +17,20 @@ name = "stream_bench"
 required-features = ["capi"]
 
 [features]
-default = ["capi", "highlight"]
+default = ["capi", "highlight", "math"]
 # C exports (include/sumi_ffi.h) for the hand-written Swift bindings on Apple
 # platforms.
 capi = []
 # JNI exports for the hand-written Kotlin bindings on Android. Android builds
-# use `--no-default-features --features jni,highlight`, without the C exports.
+# use `--no-default-features --features jni,highlight,math`, without the C exports.
 jni = ["dep:jni"]
 # Syntax highlighting for every language. To keep only some languages, build
 # with `--no-default-features --features sumi-highlight/rust,sumi-highlight/swift`.
 highlight = ["sumi-highlight/all"]
+# Layout of LaTeX formulas (`math_layout`), about 1.3 MB of native code.
+# Without it `math_layout` returns an error, and the views show formulas as
+# their source.
+math = ["sumi-math/layout"]
 
 # The workspace lints, except that `unsafe_code` is denied rather than
 # forbidden, so that the C and JNI modules alone can allow it.
@@ -41,4 +45,5 @@ print_stdout = "warn"
 [dependencies]
 sumi-core = { workspace = true }
 sumi-highlight = { workspace = true }
+sumi-math = { workspace = true, default-features = false }
 jni = { version = "0.21", default-features = false, optional = true }

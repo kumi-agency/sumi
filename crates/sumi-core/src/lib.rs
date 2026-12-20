@@ -39,7 +39,7 @@ mod stream;
 pub use edit::set_task_checked;
 pub use ir::{
     table_of_contents, utf16_len, Alignment, Block, BlockKind, Document, SpanStyle, StyledText,
-    TableRow, TextSpan, TocEntry,
+    TableRow, TextSpan, TocEntry, MATH_PLACEHOLDER,
 };
 pub use options::{ParseOptions, SoftBreak};
 pub use stream::{StreamError, StreamParser, StreamPatch, TextEdit};

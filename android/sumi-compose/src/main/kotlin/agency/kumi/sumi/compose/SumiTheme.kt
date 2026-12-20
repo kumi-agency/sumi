@@ -67,6 +67,12 @@ data class SumiTheme(
     val findCurrentMatchColor: Color = Color(0xFFFF9632),
     /** Color of the text of matches, drawn on the match backgrounds in light and dark themes alike. */
     val findMatchTextColor: Color = Color.Black,
+    /**
+     * Size of formulas relative to the text around them. The math fonts look
+     * smaller than system fonts at the same size, as on the web, where KaTeX
+     * draws formulas at 1.21 em.
+     */
+    val mathScale: Float = 1.15f,
 ) {
     /** The bold style of a heading level (1 to 6). */
     fun headingStyle(level: Int): TextStyle {
