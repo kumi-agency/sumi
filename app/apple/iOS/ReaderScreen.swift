@@ -113,6 +113,7 @@ struct ReaderContent: View {
     @AppStorage("OutlineShown") private var outlineShown = true
     @State private var outlinePresented = false
     @State private var notice: String?
+    @State private var finder = DocumentFinder()
 
     private var wide: Bool { sizeClass == .regular }
 
@@ -122,7 +123,7 @@ struct ReaderContent: View {
                 OutlineColumn(model: model)
                     .frame(width: 280)
                 Divider()
-                    .ignoresSafeArea(edges: .bottom)
+                    .ignoresSafeArea(.container, edges: .bottom)
             }
             DocumentView(
                 blocks: model.blocks,
@@ -132,11 +133,23 @@ struct ReaderContent: View {
                 scrollRequest: model.scrollRequest,
                 onLinkTap: openLink,
                 onTopBlockChange: { model.topBlockChanged($0) },
-                onResourceDenied: { model.resourceDenied($0) }
+                onResourceDenied: { model.resourceDenied($0) },
+                finder: finder
             )
-            .ignoresSafeArea(edges: .bottom)
+            // Under the home indicator, but above the keyboard and the find
+            // navigator, so that a match is never hidden by them.
+            .ignoresSafeArea(.container, edges: .bottom)
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    finder.present()
+                } label: {
+                    Label("Find", systemImage: "magnifyingglass")
+                }
+                .keyboardShortcut("f", modifiers: .command)
+                .accessibilityIdentifier("find")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     if wide { outlineShown.toggle() } else { outlinePresented = true }

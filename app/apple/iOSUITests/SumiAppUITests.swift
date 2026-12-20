@@ -10,7 +10,11 @@ final class SumiAppUITests: XCTestCase {
     /// A document with numbered sections, long enough to scroll.
     private var document: String {
         let text = String(repeating: "A sentence that fills part of a line, to make the section long. ", count: 14)
-        return "# Guide\n\n" + (1...sectionCount).map { "## Section \($0)\n\n\(text)\n\n\(text)" }.joined(separator: "\n\n")
+        return "# Guide\n\n" + (1...sectionCount).map { number in
+            // A word found nowhere else, in a short paragraph, for find.
+            let extra = number == 11 ? "\n\nThe zebra line." : ""
+            return "## Section \(number)\n\n\(text)\n\n\(text)\(extra)"
+        }.joined(separator: "\n\n")
     }
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
@@ -123,6 +127,26 @@ final class SumiAppUITests: XCTestCase {
                 return row.exists && row.isSelected
             }
         }, "one of the last sections is the current one:\n\(app.debugDescription)")
+    }
+
+    func testFindsInTheDocument() {
+        let app = launch(document: document)
+        XCTAssertTrue(app.navigationBars["Guide.md"].waitForExistence(timeout: 20))
+        let line = app.textViews.matching(NSPredicate(format: "value CONTAINS 'zebra'")).firstMatch
+        XCTAssertFalse(line.exists && line.isHittable, "the match starts out of view")
+
+        app.buttons["find"].tap()
+        let field = findField(in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the find navigator opens:\n\(app.debugDescription)")
+        field.typeText("zebra")
+        XCTAssertTrue(waitUntil { line.exists && line.isHittable }, "the document scrolls to the match:\n\(app.debugDescription)")
+    }
+
+    /// The text field of the system's find navigator.
+    private func findField(in app: XCUIApplication) -> XCUIElement {
+        let search = app.searchFields.firstMatch
+        if search.waitForExistence(timeout: 5) { return search }
+        return app.textFields.firstMatch
     }
 
     func testOutlineCanBeHiddenOnAnIPad() throws {

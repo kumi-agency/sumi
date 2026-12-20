@@ -4,6 +4,15 @@ import SumiUIKit
 import SwiftUI
 import UIKit
 
+/// Shows the find navigator over a document view, for buttons outside it.
+final class DocumentFinder {
+    fileprivate weak var view: SumiDocumentView?
+
+    func present() {
+        view?.presentFindNavigator()
+    }
+}
+
 /// The document, drawn by Sumi's UIKit view.
 struct DocumentView: UIViewRepresentable {
     var blocks: [Block]
@@ -16,6 +25,7 @@ struct DocumentView: UIViewRepresentable {
     var onTopBlockChange: (UInt64?) -> Void
     /// Called with a file next to the document that the app may not read.
     var onResourceDenied: (URL) -> Void
+    var finder: DocumentFinder?
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -24,6 +34,9 @@ struct DocumentView: UIViewRepresentable {
     func makeUIView(context: Context) -> SumiDocumentView {
         let view = SumiDocumentView(theme: theme)
         view.collectionView.accessibilityIdentifier = "document"
+        // Command-F, Command-G and the find navigator over the document.
+        _ = view.findInteraction
+        finder?.view = view
         context.coordinator.attach(view)
         update(view, coordinator: context.coordinator)
         return view

@@ -114,7 +114,7 @@ later:
 | Product | Description |
 | :--- | :--- |
 | `SumiCore` | Bindings, theme, attributed strings, `SumiBlockStore`, `SumiStream` and `SumiTextIndex` (the searchable text of rendered rows). |
-| `SumiUIKit` | `SumiDocumentView`, a `UICollectionView` of TextKit 2 cells. |
+| `SumiUIKit` | `SumiDocumentView`, a `UICollectionView` of TextKit 2 cells, with the system find navigator (`presentFindNavigator()`, or `performFind(_:)` for a find bar of your own). |
 | `SumiAppKit` | `SumiDocumentView`, a view-based `NSTableView` of TextKit 2 rows, with the system find bar (`performTextFinderAction(_:)`). |
 | `SumiSwiftUI` | `SumiView`, wrapping the UIKit or AppKit view. |
 

@@ -65,7 +65,17 @@ public final class SumiDocumentView: UIView {
     private var appliedSizeCategory: UIContentSizeCategory?
     private var sizeObserver: NSObjectProtocol?
     private var items: [UInt64: SumiItem] = [:]
-    private var dataSource: UICollectionViewDiffableDataSource<Int, UInt64>!
+    var dataSource: UICollectionViewDiffableDataSource<Int, UInt64>!
+    /// The rows, in the order they are shown.
+    private(set) var rows: [SumiItem] = []
+    /// Where each row is in ``rows``, by item id.
+    private(set) var rowIndex: [UInt64: Int] = [:]
+    /// What the find navigator is looking for, and what it found.
+    var findState: SumiFindState?
+    /// Keeps the find interaction's delegate alive.
+    var findController: SumiFindController?
+    /// The find interaction, created by ``findInteraction``.
+    var findInteractionStorage: UIFindInteraction?
 
     public init(frame: CGRect = .zero, theme: SumiTheme = .default) {
         self.theme = theme
@@ -92,6 +102,12 @@ public final class SumiDocumentView: UIView {
         guard effective != renderer.theme else { return }
         renderer.theme = effective
         reloadAll()
+    }
+
+    override public var canBecomeFirstResponder: Bool {
+        // Once find was used, so that the find navigator, shown above the
+        // keyboard, has a responder to belong to.
+        findInteractionStorage != nil
     }
 
     override public func layoutSubviews() {
@@ -141,6 +157,14 @@ public final class SumiDocumentView: UIView {
             map[item.id] = item
         }
         items = map
+        rows = newItems
+        var positions = [UInt64: Int](minimumCapacity: newItems.count)
+        for (row, item) in newItems.enumerated() where positions[item.id] == nil { positions[item.id] = row }
+        rowIndex = positions
+        // Matches move with the text; find them again before the rows are
+        // drawn.
+        let highlighted = refreshFindAfterTextChange()
+        reconfigure.append(contentsOf: highlighted.filter { map[$0] != nil && !reconfigure.contains($0) && !reload.contains($0) })
 
         var snapshot = NSDiffableDataSourceSnapshot<Int, UInt64>()
         snapshot.appendSections([0])
@@ -249,14 +273,14 @@ public final class SumiDocumentView: UIView {
 
         let text = UICollectionView.CellRegistration<SumiTextCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
-            cell.configure(item, theme: self.renderer.theme, onLinkTap: self.onLinkTap) { [weak self] task in
+            cell.configure(item, text: self.findText(of: item), theme: self.renderer.theme, onLinkTap: self.onLinkTap) { [weak self] task in
                 self?.onTaskToggle?(task.itemId, task.index, !task.checked)
             }
             cell.tasksEnabled = self.onTaskToggle != nil
         }
         let code = UICollectionView.CellRegistration<SumiCodeCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
-            cell.configure(item, theme: self.renderer.theme) { [weak self] code, language in
+            cell.configure(item, text: self.findText(of: item), theme: self.renderer.theme) { [weak self] code, language in
                 if let handler = self?.onCodeCopy {
                     handler(code, language)
                 } else {
@@ -270,7 +294,7 @@ public final class SumiDocumentView: UIView {
         }
         let table = UICollectionView.CellRegistration<SumiTableCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
-            cell.configure(item, theme: self.renderer.theme, onLinkTap: self.onLinkTap)
+            cell.configure(item, cellTexts: self.findCellTexts(of: item), theme: self.renderer.theme, onLinkTap: self.onLinkTap)
         }
         let image = UICollectionView.CellRegistration<SumiImageCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id], case .image(let info) = item.kind else { return }
@@ -344,6 +368,16 @@ final class SumiLinkHandler: NSObject, UITextViewDelegate {
     }
 }
 
+/// The frame of `range` of a text view's text, in its coordinates.
+func sumiRect(of range: NSRange, in textView: UITextView) -> CGRect? {
+    guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+          let end = textView.position(from: start, offset: range.length),
+          let textRange = textView.textRange(from: start, to: end)
+    else { return nil }
+    let rect = textView.firstRect(for: textRange)
+    return rect.isNull || rect.isInfinite ? nil : rect
+}
+
 /// A read-only TextKit 2 text view with no insets, as used by every row.
 func makeSumiTextView() -> UITextView {
     let textView = UITextView(usingTextLayoutManager: true)
@@ -397,8 +431,11 @@ final class SumiTextCell: UICollectionViewCell {
         fatalError("init(coder:) is not supported")
     }
 
+    /// - Parameter text: the text to show in place of the item's, with the
+    ///   matches of a find marked.
     func configure(
         _ item: SumiItem,
+        text: NSAttributedString? = nil,
         theme: SumiTheme,
         onLinkTap: ((URL) -> Void)?,
         onTask: @escaping (SumiTask) -> Void
@@ -410,7 +447,7 @@ final class SumiTextCell: UICollectionViewCell {
         leading.constant = CGFloat(item.indent) * theme.indentWidth
         top.constant = item.spacingBefore
         textView.linkTextAttributes = [.foregroundColor: theme.linkColor]
-        textView.attributedText = item.text
+        textView.attributedText = text ?? item.text
         markerLabel.isHidden = item.marker == nil
         markerLabel.text = item.marker
         markerLabel.font = theme.bodyFont
@@ -427,6 +464,12 @@ final class SumiTextCell: UICollectionViewCell {
             markerLabel.accessibilityLabel = task.checked ? "Checked" : "Unchecked"
             markerLabel.accessibilityTraits = tasksEnabled ? .button : .staticText
         }
+    }
+
+    /// The frame of `range` of the text, in the cell's coordinates.
+    func findRect(of range: NSRange, cell: Int) -> CGRect? {
+        layoutIfNeeded()
+        return sumiRect(of: range, in: textView).map { textView.convert($0, to: contentView) }
     }
 
     @objc private func toggleTask() {
@@ -505,7 +548,12 @@ final class SumiCodeCell: UICollectionViewCell {
         fatalError("init(coder:) is not supported")
     }
 
-    func configure(_ item: SumiItem, theme: SumiTheme, onCopy: @escaping (String, String?) -> Void) {
+    func configure(
+        _ item: SumiItem,
+        text: NSAttributedString? = nil,
+        theme: SumiTheme,
+        onCopy: @escaping (String, String?) -> Void
+    ) {
         self.item = item
         self.theme = theme
         self.onCopy = onCopy
@@ -513,7 +561,7 @@ final class SumiCodeCell: UICollectionViewCell {
         top.constant = item.spacingBefore
         box.backgroundColor = theme.codeBackgroundColor
         box.layer.cornerRadius = theme.codeCornerRadius
-        codeLabel.attributedText = item.text
+        codeLabel.attributedText = text ?? item.text
         var language: String?
         if case .code(let lang) = item.kind { language = lang }
         languageLabel.text = language ?? ""
@@ -521,6 +569,26 @@ final class SumiCodeCell: UICollectionViewCell {
         languageLabel.textColor = theme.secondaryTextColor
         header.constant = 26
         setNeedsLayout()
+    }
+
+    /// The frame of `range` of the code, in the cell's coordinates, after
+    /// scrolling the code sideways to show it.
+    func findRect(of range: NSRange, cell: Int) -> CGRect? {
+        layoutIfNeeded()
+        guard let text = codeLabel.attributedText, NSMaxRange(range) <= text.length else { return nil }
+        // The label lays out each line on its own, without wrapping, as a
+        // text container of unlimited width does.
+        let storage = NSTextStorage(attributedString: text)
+        let manager = NSLayoutManager()
+        storage.addLayoutManager(manager)
+        let container = NSTextContainer(size: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        manager.addTextContainer(container)
+        let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let bounds = manager.boundingRect(forGlyphRange: glyphs, in: container)
+        let rect = bounds.offsetBy(dx: codeLabel.frame.minX, dy: codeLabel.frame.minY)
+        scrollView.scrollRectToVisible(rect.insetBy(dx: -24, dy: 0), animated: false)
+        return scrollView.convert(rect, to: contentView)
     }
 
     override func layoutSubviews() {
@@ -582,7 +650,14 @@ final class SumiTableCell: UICollectionViewCell {
         fatalError("init(coder:) is not supported")
     }
 
-    func configure(_ item: SumiItem, theme: SumiTheme, onLinkTap: ((URL) -> Void)?) {
+    /// - Parameter cellTexts: texts to show in place of the cells' at
+    ///   these indexes, with the matches of a find marked.
+    func configure(
+        _ item: SumiItem,
+        cellTexts: [Int: NSAttributedString] = [:],
+        theme: SumiTheme,
+        onLinkTap: ((URL) -> Void)?
+    ) {
         let changed = item.table !== self.item?.table
         self.item = item
         self.theme = theme
@@ -599,7 +674,8 @@ final class SumiTableCell: UICollectionViewCell {
             view.isHidden = i >= cells.count
             guard i < cells.count else { continue }
             view.linkTextAttributes = [.foregroundColor: theme.linkColor]
-            if changed || view.attributedText != cells[i] { view.attributedText = cells[i] }
+            let text = cellTexts[i] ?? cells[i]
+            if changed || view.attributedText != text { view.attributedText = text }
         }
         if changed { scrollView.contentOffset = .zero }
         accessibilityLabel = item.text.string
@@ -607,6 +683,16 @@ final class SumiTableCell: UICollectionViewCell {
     }
 
     private var leading: CGFloat { CGFloat(item?.indent ?? 0) * theme.indentWidth }
+
+    /// The frame of `range` in table cell `cell`, in the collection view
+    /// cell's coordinates, after scrolling the table sideways to show it.
+    func findRect(of range: NSRange, cell: Int) -> CGRect? {
+        layoutIfNeeded()
+        guard cell < textViews.count, let rect = sumiRect(of: range, in: textViews[cell]) else { return nil }
+        let inTable = textViews[cell].convert(rect, to: scrollView)
+        scrollView.scrollRectToVisible(inTable.insetBy(dx: -24, dy: 0), animated: false)
+        return scrollView.convert(inTable, to: contentView)
+    }
 
     override func preferredLayoutAttributesFitting(
         _ attributes: UICollectionViewLayoutAttributes

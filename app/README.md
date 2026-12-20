@@ -220,6 +220,16 @@ What it does today:
   window with the regular width) they stay beside the text, and the same
   button hides or shows them. The section being read is marked; tap a
   heading to go to it.
+- Find in the document with the system's find navigator: the search
+  button in the toolbar, or Command-F on a keyboard. It finds as you type,
+  ignoring case unless asked to match it, also at the start of words or
+  whole words only, in paragraphs, headings, lists, code blocks and table
+  cells, one block or cell at a time (at most 10,000 matches). Every match
+  is marked, the navigator shows which one is current and its arrows (or
+  Return) go to the next and previous one, scrolling to it, sideways too
+  in wide code blocks and tables. The text of images is not searched. It
+  starts at the first match from the text being read, keeps up when the
+  file is read again, and finds within the document being read only.
 - Links: `#heading` links go to the heading (GitHub-style anchors, as on
   macOS), web and mail links open in their apps.
 - Light and dark as the system is, with stronger text and syntax colors
@@ -230,15 +240,15 @@ What it does today:
 - Files are read up to 16 MB, as UTF-8, UTF-16 with a byte order mark, or
   Windows-1252 when they are not valid UTF-8, like the other apps.
 
-Not yet on iOS and iPadOS: find in the document, opening folders (and so
+Not yet on iOS and iPadOS: opening folders (and so
 images next to a file and links to other files, which a file opened on its
 own gives no access to), and text shared as text rather than as a file
 (that needs a share extension).
 
 CI tests the app on an iPhone and an iPad simulator: `SumiReaderKit` and
 the `SumiUIKit` scrolling it relies on, and UI tests that open a document,
-go to a heading from the contents, list it in the recent files and come
-back to the same place after a restart
+go to a heading from the contents, find a word in it, list it in the
+recent files and come back to the same place after a restart
 ([`iOSUITests`](apple/iOSUITests)).
 
 ## Layout
