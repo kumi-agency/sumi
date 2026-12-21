@@ -9,10 +9,14 @@ final class ProStore: ObservableObject {
     static let shared = ProStore()
 
     /// True in builds made with `SUMI_PRO_UNLOCKED=YES`, which unlocks Pro
-    /// without the App Store (see the README).
+    /// without the App Store (see the README). Debug builds also take
+    /// `SUMI_UITEST_PRO=unlocked` from the UI tests, which cannot reach the
+    /// local test store from their own process.
     static var unlockedByBuild: Bool {
         #if SUMI_PRO_UNLOCKED_YES
         return true
+        #elseif DEBUG
+        return ProcessInfo.processInfo.environment["SUMI_UITEST_PRO"] == "unlocked"
         #else
         return false
         #endif
@@ -36,11 +40,14 @@ final class ProStore: ObservableObject {
 
     var isUnlocked: Bool { status.isUnlocked }
 
+    private let buildUnlocked: Bool
     private var updates: Task<Void, Never>?
 
-    private init() {
-        status = Self.unlockedByBuild ? .unlockedByBuild : .locked
-        guard !Self.unlockedByBuild else { return }
+    /// The app uses ``shared``; tests make stores of their own.
+    init(buildUnlocked: Bool = ProStore.unlockedByBuild) {
+        self.buildUnlocked = buildUnlocked
+        status = buildUnlocked ? .unlockedByBuild : .locked
+        guard !buildUnlocked else { return }
         // Purchases made on another device, approved later, refunded or
         // restored arrive here while the app runs.
         updates = Task { [weak self] in
@@ -57,7 +64,7 @@ final class ProStore: ObservableObject {
 
     /// Loads the product and its price. Safe to call again after a failure.
     func loadProduct() async {
-        guard !Self.unlockedByBuild, product == nil, phase != .loading else { return }
+        guard !buildUnlocked, product == nil, phase != .loading else { return }
         phase = .loading
         do {
             product = try await Product.products(for: [ProProduct.id]).first
@@ -78,7 +85,7 @@ final class ProStore: ObservableObject {
                 records.append(ProEntitlementRecord(productID: transaction.productID, isVerified: false))
             }
         }
-        status = ProStatus.resolve(buildUnlocked: Self.unlockedByBuild, entitlements: records)
+        status = ProStatus.resolve(buildUnlocked: buildUnlocked, entitlements: records)
     }
 
     func purchase() async {

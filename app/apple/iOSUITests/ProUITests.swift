@@ -1,38 +1,23 @@
-import StoreKitTest
 import XCTest
 
-/// Buys, refunds and finds SumiApp Pro in a local test store
-/// (SumiApp.storekit), so no App Store account is involved.
+/// The SumiApp Pro sheet. Buying is tested inside the app with the local
+/// test store (iOSTests/ProStoreTests.swift): StoreKitTest cannot reach the
+/// app from the UI tests' process.
 final class ProUITests: XCTestCase {
-    private var session: SKTestSession!
-
-    override func setUpWithError() throws {
+    override func setUp() {
         continueAfterFailure = false
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "SumiApp", withExtension: "storekit"))
-        session = try SKTestSession(contentsOf: url)
-        session.resetToDefaultState()
-        session.clearTransactions()
-        // Purchases go through without the system's confirmation sheet.
-        session.disableDialogs = true
     }
 
-    override func tearDown() {
-        session?.clearTransactions()
-    }
-
-    private func openPro() -> XCUIApplication {
+    private func openPro(unlocked: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["SUMI_UITEST_RESET"] = "1"
+        if unlocked { app.launchEnvironment["SUMI_UITEST_PRO"] = "unlocked" }
         app.launch()
         let button = app.buttons["pro"]
         XCTAssertTrue(button.waitForExistence(timeout: 20))
         button.tap()
         XCTAssertTrue(app.staticTexts["SumiApp Pro"].waitForExistence(timeout: 10), "the Pro sheet opens")
         return app
-    }
-
-    private func proStatus(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["proStatus"]
     }
 
     func testListsTheProFeatures() {
@@ -43,32 +28,17 @@ final class ProUITests: XCTestCase {
                 "\(title) is listed"
             )
         }
+        XCTAssertTrue(app.buttons["proRestore"].exists)
         app.buttons["proDone"].tap()
         XCTAssertTrue(app.buttons["openFile"].waitForExistence(timeout: 10), "Done closes the sheet")
     }
 
-    func testBuysProAndLocksItAgainAfterARefund() throws {
-        let app = openPro()
-        let buy = app.buttons["proBuy"]
-        XCTAssertTrue(buy.waitForExistence(timeout: 30), "the price loads:\n\(app.debugDescription)")
-        XCTAssertTrue(buy.label.contains("6.99"), "the button shows the price: \(buy.label)")
-
-        buy.tap()
-        XCTAssertTrue(proStatus(in: app).waitForExistence(timeout: 30), "Pro unlocks:\n\(app.debugDescription)")
-        XCTAssertFalse(buy.exists)
-        let transactions = session.allTransactions()
-        XCTAssertEqual(transactions.map(\.productIdentifier), ["agency.kumi.sumi.app.pro"])
-
-        // A refund reaches the running app and takes Pro away.
-        try session.refundTransaction(identifier: try XCTUnwrap(transactions.first).identifier)
-        XCTAssertTrue(buy.waitForExistence(timeout: 30), "Pro is locked after the refund")
-    }
-
-    func testShowsProUnlockedWhenItWasBoughtBefore() throws {
-        // Bought on another device with the same account, for instance.
-        try session.buyProduct(productIdentifier: "agency.kumi.sumi.app.pro")
-        let app = openPro()
-        XCTAssertTrue(proStatus(in: app).waitForExistence(timeout: 30), "Pro is unlocked at launch")
+    func testSaysWhenProIsUnlocked() {
+        let app = openPro(unlocked: true)
+        let status = app.descendants(matching: .any)["proStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        XCTAssertTrue(status.label.contains("unlocked"), status.label)
         XCTAssertFalse(app.buttons["proBuy"].exists)
+        XCTAssertFalse(app.buttons["proRestore"].exists)
     }
 }

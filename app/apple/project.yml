@@ -105,19 +105,37 @@ targets:
         CODE_SIGN_STYLE: Manual
     scheme:
       testTargets:
+        - SumiAppTests-iOS
         - SumiAppUITests-iOS
       storeKitConfiguration: SumiApp.storekit
-  SumiAppUITests-iOS:
-    type: bundle.ui-testing
+  # Tests that run inside the iOS app: buying SumiApp Pro in the local
+  # test store with StoreKitTest, which works only in the app's process.
+  SumiAppTests-iOS:
+    type: bundle.unit-test
     platform: iOS
     sources:
-      - iOSUITests
-      # The tests buy and refund SumiApp Pro in this local test store.
+      - iOSTests
       - path: SumiApp.storekit
         buildPhase: resources
     dependencies:
       - target: SumiApp-iOS
       - sdk: StoreKitTest.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: agency.kumi.sumi.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SumiApp.app/SumiApp"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+  SumiAppUITests-iOS:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - iOSUITests
+    dependencies:
+      - target: SumiApp-iOS
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: agency.kumi.sumi.app.uitests

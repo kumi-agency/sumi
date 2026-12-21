@@ -298,9 +298,13 @@ purchase itself.
   and any launch price are set there, not in the code.
 
 CI buys Pro in the local test store on the iPhone and iPad simulators,
-checks that a refund locks it again and that an earlier purchase is found
-at launch ([`ProUITests.swift`](apple/iOSUITests/ProUITests.swift)). The
-rules that decide whether Pro is unlocked are tested in `SumiReaderKit`.
+inside the app, where StoreKitTest works: the price loads, Buy unlocks Pro,
+a refund locks it again and an earlier purchase is found
+([`ProStoreTests.swift`](apple/iOSTests/ProStoreTests.swift)). UI tests
+check the Pro sheet, locked and unlocked; debug builds take
+`SUMI_UITEST_PRO=unlocked` from them, since they run in a process of their
+own. The rules that decide whether Pro is unlocked are tested in
+`SumiReaderKit`.
 
 ### Android
 
@@ -353,6 +357,7 @@ by someone else needs a name and icon of its own.
 | `apple/SumiApp.storekit` | The local test store for SumiApp Pro, used when running from Xcode and by the UI tests. |
 | `apple/macOS` | The macOS app: windows, the Sumi view, menus, settings, and the folders the user gave access to. |
 | `apple/iOS` | The iOS and iPadOS app: the home screen with recent files and folders, a folder's file list, the reader with its contents and find, and the Sumi view. |
+| `apple/iOSTests` | Tests that run inside the iOS app: buying SumiApp Pro in the local test store. |
 | `apple/iOSUITests` | UI tests of the iOS and iPadOS app, run on an iPhone and an iPad simulator. |
 | `apple/SumiReaderKit` | Logic that draws nothing (reading and decoding files, resolving links and images, heading anchors, reading positions, recent files, listing folders, folder bookmarks and access, the part of a file a preview shows, whether Pro is unlocked), tested with `swift test --package-path app/apple/SumiReaderKit`, on macOS and on the iOS simulator. |
 | `apple/QuickLook` | The Quick Look preview extension. |
