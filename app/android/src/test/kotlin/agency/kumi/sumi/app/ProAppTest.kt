@@ -72,7 +72,7 @@ class ProAppTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.onNodeWithTag("pro").performClick()
             waitForTag("pro-unlocked")
-            compose.onNodeWithText(string(R.string.pro_unlocked), substring = true).assertIsDisplayed()
+            compose.onNodeWithText(string(R.string.pro_unlocked), substring = true).performScrollTo().assertIsDisplayed()
         }
     }
 
@@ -83,7 +83,7 @@ class ProAppTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.onNodeWithTag("pro").performClick()
             waitForTag("pro-unlocked")
-            compose.onNodeWithText(string(R.string.pro_unlocked_by_build), substring = true).assertIsDisplayed()
+            compose.onNodeWithText(string(R.string.pro_unlocked_by_build), substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("pro-restore").assertDoesNotExist()
         }
     }
