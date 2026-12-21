@@ -1,0 +1,33 @@
+{
+  "identifier" : "6E2F1C04",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "6.99",
+      "familyShareable" : false,
+      "internalID" : "6740000001",
+      "localizations" : [
+        {
+          "description" : "Tabs and windows, folder search, your own themes and export to PDF and HTML.",
+          "displayName" : "SumiApp Pro",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "agency.kumi.sumi.app.pro",
+      "referenceName" : "SumiApp Pro",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 2,
+    "minor" : 0
+  }
+}

@@ -5,6 +5,8 @@ import SwiftUI
 /// and files opened before.
 struct HomeView: View {
     @EnvironmentObject private var library: FileLibrary
+    @EnvironmentObject private var pro: ProStore
+    @State private var showsPro = false
     let openFile: () -> Void
     let openFolder: () -> Void
     let openRecent: (RecentFiles.Entry) -> Void
@@ -60,6 +62,14 @@ struct HomeView: View {
         }
         .navigationTitle("SumiApp")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showsPro = true
+                } label: {
+                    Label("SumiApp Pro", systemImage: pro.isUnlocked ? "checkmark.seal" : "sparkles")
+                }
+                .accessibilityIdentifier("pro")
+            }
             if !library.recentFiles.isEmpty || !library.recentFolders.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -73,6 +83,17 @@ struct HomeView: View {
                         Label("More", systemImage: "ellipsis.circle")
                     }
                 }
+            }
+        }
+        .sheet(isPresented: $showsPro) {
+            NavigationStack {
+                ProView(store: pro)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showsPro = false }
+                                .accessibilityIdentifier("proDone")
+                        }
+                    }
             }
         }
     }
