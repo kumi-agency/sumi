@@ -110,6 +110,7 @@ pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_renderHtml(
     markdown: JByteArray,
     title: JByteArray,
     css: JByteArray,
+    print: jboolean,
 ) -> jbyteArray {
     let (Some(markdown), Some(title), Some(css)) = (
         string(&env, &markdown),
@@ -119,7 +120,12 @@ pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_renderHtml(
         return ptr::null_mut();
     };
     respond(&env, || {
-        Ok(flat::encode(&crate::render_html(markdown, title, css)))
+        Ok(flat::encode(&crate::render_html(
+            markdown,
+            title,
+            css,
+            print == JNI_TRUE,
+        )))
     })
 }
 

@@ -110,6 +110,7 @@ fun main(args: Array<String>) {
     check("<title>Notes 👋</title>" in page && "<h1 id=\"hi\">Hi</h1>" in page, "renderHtml page")
     check("<span class=\"tok-keyword\">val</span>" in page, "renderHtml code")
     check("body { margin: 0; }" in renderHtml("text", "t", css = "body { margin: 0; }"), "renderHtml css")
+    check("prefers-color-scheme: dark" !in renderHtml("text", "t", forPrint = true), "renderHtml print")
     check(highlightCode("x", "no-such-language").isEmpty(), "unknown language")
 
     // A lone surrogate is replaced instead of failing.

@@ -321,9 +321,10 @@ pub fn math_layout(latex: String, display: bool) -> Result<MathLayout, MathError
 /// `markdown` as one self-contained HTML page titled `title`, read as
 /// SumiApp reads it (with math) and with highlighted code: see
 /// [`sumi_html::render_page`]. `css`, when not empty, replaces the built-in
-/// style sheet.
-pub fn render_html(markdown: String, title: String, css: String) -> String {
+/// style sheet; `print` keeps its light look alone, for paper and PDF.
+pub fn render_html(markdown: String, title: String, css: String, print: bool) -> String {
     let mut options = sumi_html::HtmlOptions::new(title);
+    options.print = print;
     if !css.is_empty() {
         options.css = Some(css);
     }

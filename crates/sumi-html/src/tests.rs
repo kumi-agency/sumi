@@ -144,6 +144,20 @@ fn a_style_sheet_of_ones_own_replaces_the_built_in_one_and_cannot_close_its_elem
 }
 
 #[test]
+fn a_page_for_print_has_the_light_look_alone() {
+    let page = render_page(
+        "text",
+        &HtmlOptions {
+            print: true,
+            ..HtmlOptions::new("t")
+        },
+    );
+    assert!(page.contains("--text: #1f2328"));
+    assert!(page.contains("@media print"));
+    assert!(!page.contains("prefers-color-scheme: dark"), "{page}");
+}
+
+#[test]
 fn line_endings_of_any_kind_are_read() {
     assert_eq!(html("a\r\nb\rc"), html("a\nb\nc"));
 }
