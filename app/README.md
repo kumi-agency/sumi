@@ -302,14 +302,42 @@ checks that a refund locks it again and that an earlier purchase is found
 at launch ([`ProUITests.swift`](apple/iOSUITests/ProUITests.swift)). The
 rules that decide whether Pro is unlocked are tested in `SumiReaderKit`.
 
+### Android
+
+- The star button at the top of the home screen opens SumiApp Pro: what it
+  adds, its price in the buyer's currency from Google Play, Buy, and
+  Restore purchase.
+- The purchase is the one-time product `agency.kumi.sumi.app.pro`, bought
+  with Google Play Billing (Play Billing Library 8). It unlocks Pro on the
+  Android devices of the same Google account. Google Play and the App
+  Store cannot share a purchase without an account of our own, which the
+  plan rules out, so Android is bought separately from the Apple devices.
+- The app asks Google Play for its purchases when it starts and when it
+  comes back, so purchases from another device, payments that complete
+  later (cash at a shop, for instance) and refunds are seen. A completed
+  purchase is acknowledged at once, as Google Play requires within three
+  days.
+- In Play Console the product needs to exist with the same identifier
+  before a test or store build can sell it; its price and any launch
+  price are set there. License testers can buy it without being charged.
+
+Tests use a store in memory in place of Google Play, which Robolectric
+does not have: buying, a cancelled purchase screen, a pending payment, an
+earlier purchase, a refund and Google Play being unavailable
+([`ProStoreTest`](android/src/test/kotlin/agency/kumi/sumi/app/pro/ProStoreTest.kt),
+[`ProAppTest`](android/src/test/kotlin/agency/kumi/sumi/app/ProAppTest.kt)).
+
 ### Building with Pro unlocked
 
 The code of Pro is open source like the rest of the app. A build from
 source can unlock it without buying:
 
 ```sh
+# Mac, iPhone and iPad
 cd app/apple && xcodegen
 xcodebuild -project SumiApp.xcodeproj -scheme SumiApp SUMI_PRO_UNLOCKED=YES
+# Android
+cd android && ./gradlew :sumi-app:installDebug -PsumiProUnlocked=true
 ```
 
 The Pro screen then says that Pro is unlocked in this build. The SumiApp
@@ -331,7 +359,8 @@ by someone else needs a name and icon of its own.
 | `apple/SumiApp.entitlements` | The App Sandbox entitlements of the app. |
 | `apple/SumiQuickLook.entitlements` | The App Sandbox entitlements of the Quick Look extension. |
 | `android` | The Android app, a Gradle module (`:sumi-app`) of the build in [`android`](../android), next to the library and the demo. |
-| `android/src/main/kotlin/agency/kumi/sumi/app/reader` | Logic that draws nothing (decoding files, reading them through the content resolver, listing folders, paths and links inside them, heading anchors, the outline, recent files and folders, the file read last in each folder and reading positions), tested on the JVM and with Robolectric. |
+| `android/src/main/kotlin/agency/kumi/sumi/app/reader` | Logic that draws nothing (decoding files, reading them through the content resolver, listing folders, paths and links inside them, heading anchors, the outline, recent files and folders, the file read last in each folder, reading positions, whether Pro is unlocked), tested on the JVM and with Robolectric. |
+| `android/src/main/kotlin/agency/kumi/sumi/app/pro` | SumiApp Pro: Google Play Billing behind an interface, and the store the screens read. |
 | `android/src/main/kotlin/agency/kumi/sumi/app/ui` | The Compose screens: home with recent files and folders, a folder's file list, the reader, the outline and images. |
 
 

@@ -1,5 +1,7 @@
 package agency.kumi.sumi.app
 
+import agency.kumi.sumi.app.pro.FakeBillingGateway
+import agency.kumi.sumi.app.pro.ProStore
 import agency.kumi.sumi.app.reader.FileLinkResult
 import agency.kumi.sumi.app.reader.LinkTarget
 import agency.kumi.sumi.app.reader.OpenRequest
@@ -34,6 +36,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -54,6 +57,13 @@ class ReaderAppTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val recents: RecentFiles
         get() = RecentFiles(context.getSharedPreferences(ReaderViewModel.PREFS, Context.MODE_PRIVATE))
+
+    /** A store in memory instead of Google Play, which Robolectric does not have. */
+    @Before
+    fun useAStoreInMemory() {
+        ProStore.reset()
+        ProStore.gatewayFactory = { FakeBillingGateway() }
+    }
 
     private fun string(id: Int, vararg args: Any): String = context.getString(id, *args)
 

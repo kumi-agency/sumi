@@ -7,6 +7,11 @@ plugins {
 // The repository root, which holds the Rust workspace.
 val repoRoot: File = rootDir.parentFile
 
+// `./gradlew -PsumiProUnlocked=true ...` unlocks SumiApp Pro without Google
+// Play, for builds made from source (see the README). Store builds leave it
+// off.
+val proUnlocked: Boolean = providers.gradleProperty("sumiProUnlocked").map(String::toBoolean).getOrElse(false)
+
 android {
     namespace = "agency.kumi.sumi.app"
     compileSdk = 35
@@ -18,6 +23,11 @@ android {
         // App releases are tagged app-vX.Y.Z, like the macOS app.
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("boolean", "PRO_UNLOCKED", proUnlocked.toString())
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -57,6 +67,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    // Google Play Billing, for SumiApp Pro.
+    implementation("com.android.billingclient:billing:8.3.0")
 
     testImplementation(composeBom)
     testImplementation("junit:junit:4.13.2")

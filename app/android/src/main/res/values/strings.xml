@@ -52,4 +52,24 @@
     <string name="linked_file_unsupported">SumiApp follows links to other files in folders you open with Open folder.</string>
     <string name="linked_file_not_found">This folder has no Markdown file “%1$s”.</string>
     <string name="linked_file_not_markdown">SumiApp opens links to Markdown files only.</string>
+    <string name="pro_title">SumiApp Pro</string>
+    <string name="pro_intro">Reading stays free. Pro adds more for people who read a lot.</string>
+    <string name="pro_feature_tabs">Tabs and windows</string>
+    <string name="pro_feature_tabs_detail">Keep several files open side by side.</string>
+    <string name="pro_feature_search">Search a whole folder</string>
+    <string name="pro_feature_search_detail">Find words across every Markdown file in a folder.</string>
+    <string name="pro_feature_themes">Your own themes</string>
+    <string name="pro_feature_themes_detail">Choose the font, line width, line spacing and colors.</string>
+    <string name="pro_feature_export">Export to PDF and HTML</string>
+    <string name="pro_feature_export_detail">Save a document to share or print.</string>
+    <string name="pro_buy">Buy for %1$s</string>
+    <string name="pro_terms">One purchase, no subscription. It unlocks Pro on your Android devices with the same Google account.</string>
+    <string name="pro_restore">Restore purchase</string>
+    <string name="pro_try_again">Try again</string>
+    <string name="pro_unlocked">Pro is unlocked. Thank you for supporting SumiApp.</string>
+    <string name="pro_unlocked_by_build">Pro is unlocked in this build.</string>
+    <string name="pro_pending">The purchase is waiting for the payment to complete. Pro unlocks once it does.</string>
+    <string name="pro_store_unavailable">Google Play is not available right now.</string>
+    <string name="pro_purchase_failed">The purchase did not go through.</string>
+    <string name="pro_nothing_to_restore">Google Play has no purchase of SumiApp Pro for this Google account.</string>
 </resources>
