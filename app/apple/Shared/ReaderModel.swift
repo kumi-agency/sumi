@@ -32,6 +32,8 @@ final class ReaderModel: ObservableObject {
 
     /// The file, if the document has one.
     let fileURL: URL?
+    /// The Markdown being shown, for export.
+    private(set) var markdown: String
     /// Where each block is in ``blocks``.
     private(set) var blockIndex: [UInt64: Int] = [:]
     /// Where each heading of ``toc`` is in ``blocks``.
@@ -49,10 +51,17 @@ final class ReaderModel: ObservableObject {
     /// document, and starts watching `fileURL`.
     init(text: String, fileURL: URL?) {
         self.fileURL = fileURL
+        markdown = text
         apply(parse(markdown: text, options: Self.options))
         if let fileURL {
             watcher = FileWatcher(url: fileURL) { [weak self] in self?.reloadSoon() }
         }
+    }
+
+    /// The document's name, for an exported file and its title: the file's
+    /// name without its extension.
+    var title: String {
+        fileURL?.deletingPathExtension().lastPathComponent ?? "Document"
     }
 
     /// The anchor names of the headings, for `#fragment` links.
@@ -73,9 +82,11 @@ final class ReaderModel: ObservableObject {
         let current = generation
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let data = try? Data(contentsOf: fileURL) else { return }
-            let document = parse(markdown: TextDecoding.string(from: data), options: Self.options)
+            let text = TextDecoding.string(from: data)
+            let document = parse(markdown: text, options: Self.options)
             DispatchQueue.main.async {
                 guard let self, self.generation == current else { return }
+                self.markdown = text
                 self.apply(document)
             }
         }

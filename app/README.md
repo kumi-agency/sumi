@@ -60,9 +60,10 @@ What it does today:
 ### App Sandbox
 
 The app runs in the App Sandbox, as the Mac App Store requires
-([`SumiApp.entitlements`](apple/SumiApp.entitlements)): it can read, and
-never write, only the files and folders the user opens, drops on it or
-chooses, and it can load web images.
+([`SumiApp.entitlements`](apple/SumiApp.entitlements)): it can read only
+the files and folders the user opens, drops on it or chooses, write only
+the files the user names in a save panel (File > Export, SumiApp Pro), and
+load web images. It never writes a document it shows.
 
 - Open Recent and windows that come back after a restart work as before;
   the system keeps access to those files.
