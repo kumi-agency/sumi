@@ -353,6 +353,29 @@ Without Pro the search field is there and says what Pro adds, with a way to
 the Pro screen; find in a document stays free. CI searches a folder in the
 iOS UI tests and in the Android tests, with Pro and without.
 
+### Export to HTML and PDF
+
+- **HTML:** File > Export as HTML… (Shift-Command-E) on the Mac, the
+  Export menu of the reader on iPhone and iPad, and Export as HTML… in the
+  reader's menu on Android save the document as one HTML page made by
+  Sumi in Rust ([`sumi-html`](../crates/sumi-html)): the same Markdown
+  reading as the reader, headings with GitHub-style anchors so that
+  `#heading` links work, code highlighted by Sumi's highlighter, a small
+  style sheet with the reader's light and dark looks, and formulas kept as
+  their LaTeX source (with the `\(...\)` and `\[...\]` delimiters that
+  KaTeX's and MathJax's auto-render read). Links to images stay relative to
+  the document, so the page shows them when it is saved next to it.
+- **PDF:** File > Export as PDF… on the Mac and Export as PDF… on iPhone and
+  iPad lay that page out on Letter pages with the system's print system
+  (`DocumentPDF` in `SumiReaderKit`), in the light look as on paper. On
+  Android, Print or save as PDF… opens the system's print dialog, whose
+  Save as PDF makes the file.
+
+Without Pro the menu items show what Pro adds instead. CI checks the HTML
+in Rust, through the C and Kotlin bindings and in the apps, makes PDFs on
+macOS and the iOS simulator and reads their text back, and the iOS and
+Android tests export from the reader's menu.
+
 ### Building with Pro unlocked
 
 The code of Pro is open source like the rest of the app. A build from
@@ -381,7 +404,7 @@ by someone else needs a name and icon of its own.
 | `apple/iOS` | The iOS and iPadOS app: the home screen with recent files and folders, a folder's file list, the reader with its contents and find, and the Sumi view. |
 | `apple/iOSTests` | Tests that run inside the iOS app: buying SumiApp Pro in the local test store. |
 | `apple/iOSUITests` | UI tests of the iOS and iPadOS app, run on an iPhone and an iPad simulator. |
-| `apple/SumiReaderKit` | Logic that draws nothing (reading and decoding files, resolving links and images, heading anchors, reading positions, recent files, listing folders, folder bookmarks and access, the part of a file a preview shows, whether Pro is unlocked), tested with `swift test --package-path app/apple/SumiReaderKit`, on macOS and on the iOS simulator. |
+| `apple/SumiReaderKit` | Logic that draws nothing on screen (reading and decoding files, resolving links and images, heading anchors, reading positions, recent files, listing folders, folder bookmarks and access, the part of a file a preview shows, whether Pro is unlocked, folder search, PDF export), tested with `swift test --package-path app/apple/SumiReaderKit`, on macOS and on the iOS simulator. |
 | `apple/QuickLook` | The Quick Look preview extension. |
 | `apple/SumiApp.entitlements` | The App Sandbox entitlements of the app. |
 | `apple/SumiQuickLook.entitlements` | The App Sandbox entitlements of the Quick Look extension. |
