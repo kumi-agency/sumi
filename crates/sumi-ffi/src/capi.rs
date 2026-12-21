@@ -203,7 +203,8 @@ pub unsafe extern "C" fn sumi_math_layout(
 }
 
 /// `markdown` as one self-contained HTML page titled `title`, with `css` in
-/// place of the built-in style sheet when it is not empty. Returns a string.
+/// place of the built-in style sheet when it is not empty, and with the
+/// light look alone when `print` is set. Returns a string.
 ///
 /// # Safety
 ///
@@ -216,6 +217,7 @@ pub unsafe extern "C" fn sumi_render_html(
     title_len: usize,
     css: *const u8,
     css_len: usize,
+    print: bool,
 ) -> SumiBuffer {
     respond(|| {
         // SAFETY: see above.
@@ -226,7 +228,12 @@ pub unsafe extern "C" fn sumi_render_html(
                 text(css, css_len),
             )
         };
-        let html = crate::render_html(markdown.into_owned(), title.into_owned(), css.into_owned());
+        let html = crate::render_html(
+            markdown.into_owned(),
+            title.into_owned(),
+            css.into_owned(),
+            print,
+        );
         Ok(flat::encode(&html))
     })
 }
@@ -391,7 +398,7 @@ mod tests {
         );
 
         let (title, css) = ("Notes 👋", "body { margin: 0; }");
-        for css in ["", css] {
+        for (css, print) in [("", false), ("", true), (css, false)] {
             // SAFETY: valid strings.
             let response = take(unsafe {
                 sumi_render_html(
@@ -401,9 +408,10 @@ mod tests {
                     title.len(),
                     css.as_ptr(),
                     css.len(),
+                    print,
                 )
             });
-            let expected = crate::render_html(src.into(), title.into(), css.into());
+            let expected = crate::render_html(src.into(), title.into(), css.into(), print);
             assert!(expected.contains("<title>Notes 👋</title>"));
             assert_eq!(response, flat::encode(&expected));
         }

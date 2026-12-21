@@ -43,7 +43,7 @@ internal object SumiNative {
 
     @JvmStatic external fun highlightCode(code: ByteArray, language: ByteArray): ByteArray?
 
-    @JvmStatic external fun renderHtml(markdown: ByteArray, title: ByteArray, css: ByteArray): ByteArray?
+    @JvmStatic external fun renderHtml(markdown: ByteArray, title: ByteArray, css: ByteArray, print: Boolean): ByteArray?
 
     @JvmStatic external fun highlightLanguages(): ByteArray?
 

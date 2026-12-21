@@ -13,7 +13,8 @@
 //!   one class per token kind;
 //! * formulas are kept as their LaTeX source in `math` elements;
 //! * a page carries a small style sheet with a light and a dark look that
-//!   follow the reader's system, which [`HtmlOptions::css`] can replace.
+//!   follow the reader's system ([`HtmlOptions::print`] keeps the light one
+//!   alone), which [`HtmlOptions::css`] can replace.
 //!
 //! ```
 //! let page = sumi_html::render_page("# Hello\n\nSome *text*.", &sumi_html::HtmlOptions::new("Notes"));
@@ -39,8 +40,12 @@ pub struct HtmlOptions {
     pub math: bool,
     /// Highlight code blocks in languages that [`sumi_highlight`] knows.
     pub highlight: bool,
-    /// A style sheet to use instead of the built-in one ([`DEFAULT_CSS`]).
+    /// A style sheet to use instead of the built-in one ([`LIGHT_CSS`] and
+    /// [`DARK_CSS`]).
     pub css: Option<String>,
+    /// For printing and PDF: the built-in style sheet's light look alone,
+    /// whatever the system's appearance, as on paper.
+    pub print: bool,
 }
 
 impl HtmlOptions {
@@ -51,18 +56,27 @@ impl HtmlOptions {
             math: true,
             highlight: true,
             css: None,
+            print: false,
         }
     }
 }
 
-/// The built-in style sheet: readable type, a light and a dark look that
-/// follow the system, and colors for each kind of code token.
-pub const DEFAULT_CSS: &str = include_str!("default.css");
+/// The built-in style sheet: readable type, the colors of the light look and
+/// of each kind of code token, and the rules for print.
+pub const LIGHT_CSS: &str = include_str!("light.css");
+
+/// The colors of the dark look, for screens set to dark mode. Added after
+/// [`LIGHT_CSS`] unless [`HtmlOptions::print`] is set.
+pub const DARK_CSS: &str = include_str!("dark.css");
 
 /// One self-contained HTML page for `markdown`.
 pub fn render_page(markdown: &str, options: &HtmlOptions) -> String {
     let body = render_fragment(markdown, options);
-    let css = options.css.as_deref().unwrap_or(DEFAULT_CSS);
+    let css = match &options.css {
+        Some(css) => css.clone(),
+        None if options.print => LIGHT_CSS.to_owned(),
+        None => format!("{LIGHT_CSS}{DARK_CSS}"),
+    };
     let mut page = String::with_capacity(body.len() + css.len() + 512);
     page.push_str("<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n");
     page.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");

@@ -68,7 +68,7 @@ static void test_functions(void) {
     sumi_buffer_free(tokens);
 
     /* An HTML page, as a string: status, then its length and bytes. */
-    SumiBuffer page = sumi_render_html(bytes(md), strlen(md), bytes("Notes"), 5, NULL, 0);
+    SumiBuffer page = sumi_render_html(bytes(md), strlen(md), bytes("Notes"), 5, NULL, 0, false);
     CHECK(page.data[1] == 0);
     CHECK(u32_at(page.data + 2) == page.len - 6);
     char *html = malloc(page.len - 5);

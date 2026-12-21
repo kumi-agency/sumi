@@ -26,11 +26,17 @@ fun setTaskChecked(markdown: String, blockId: ULong, checked: Boolean): String? 
  * [markdown] as one self-contained HTML page titled [title], read as SumiApp
  * reads it (with math) and with highlighted code. Headings get GitHub-style
  * ids, and the built-in style sheet follows light and dark mode; [css]
- * replaces it when given.
+ * replaces it when given. [forPrint] keeps its light look alone, for paper
+ * and PDF.
  */
-fun renderHtml(markdown: String, title: String, css: String? = null): String =
+fun renderHtml(markdown: String, title: String, css: String? = null, forPrint: Boolean = false): String =
     FlatDecoder.decode(
-        SumiNative.renderHtml(markdown.encodeToByteArray(), title.encodeToByteArray(), (css ?: "").encodeToByteArray()),
+        SumiNative.renderHtml(
+            markdown.encodeToByteArray(),
+            title.encodeToByteArray(),
+            (css ?: "").encodeToByteArray(),
+            forPrint,
+        ),
     ) { string() }
 
 /**

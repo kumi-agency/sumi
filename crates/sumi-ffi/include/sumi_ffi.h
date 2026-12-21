@@ -84,11 +84,11 @@ SumiBuffer sumi_highlight_code(const uint8_t *code, size_t code_len,
 SumiBuffer sumi_math_layout(const uint8_t *latex, size_t latex_len, bool display);
 
 /* markdown as one self-contained HTML page titled title, with highlighted
- * code; css replaces the built-in style sheet when it is not empty. Returns
- * a string. */
+ * code; css replaces the built-in style sheet when it is not empty, and
+ * print keeps its light look alone, for paper and PDF. Returns a string. */
 SumiBuffer sumi_render_html(const uint8_t *markdown, size_t markdown_len,
                             const uint8_t *title, size_t title_len,
-                            const uint8_t *css, size_t css_len);
+                            const uint8_t *css, size_t css_len, bool print);
 
 /* The language names and aliases that sumi_highlight_code knows. Returns a
  * list of strings. */
