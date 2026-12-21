@@ -323,6 +323,8 @@ class ReaderAppTest {
 
             // A hit opens its file there, not at the top.
             compose.onNodeWithText("Setup text.").performClick()
+            // The hit's line is in the results too: wait for the reader.
+            waitForTag("document")
             waitFor(scenario, "Setup text.")
             compose.onNodeWithText("Intro text.").assertDoesNotExist()
 
