@@ -36,10 +36,12 @@ for needed in \
   grep -qF -- "$needed" <<<"$manifest" || fail "the manifest has no $needed"
 done
 
-# The only permission is the network, for web images. AndroidX adds a
-# permission of the app's own to protect its receivers; that one is allowed.
-permissions="$("$aapt2" dump permissions "$apk" | grep -o "uses-permission: name='[^']*'" | sed "s/.*name='//; s/'$//" | grep -v "^agency\.kumi\.sumi\.app\." | sort -u)"
-[[ "$permissions" == "android.permission.INTERNET" ]] || fail "unexpected permissions: $(tr '\n' ' ' <<<"$permissions")"
+# The permissions are the network, for web images, and those the Google
+# Play Billing library adds for SumiApp Pro: billing and the network state.
+# AndroidX adds a permission of the app's own to protect its receivers; that
+# one is allowed.
+permissions="$("$aapt2" dump permissions "$apk" | grep -o "uses-permission: name='[^']*'" | sed "s/.*name='//; s/'$//" | grep -v "^agency\.kumi\.sumi\.app\." | sort -u | tr '\n' ' ' | sed 's/ $//')"
+[[ "$permissions" == "android.permission.ACCESS_NETWORK_STATE android.permission.INTERNET com.android.vending.BILLING" ]] || fail "unexpected permissions: $permissions"
 
 echo "check-apk: $apk"
 echo "  package $package, native library for 4 ABIs, Open with and Share filters, permissions: $permissions"

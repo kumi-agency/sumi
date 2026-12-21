@@ -92,6 +92,13 @@ jobs:
           xcodegen
           xcodebuild build -project SumiApp.xcodeproj -scheme SumiApp \
             -destination 'platform=macOS' -configuration Debug -derivedDataPath build/DerivedData -quiet
+      - name: SUMI_PRO_UNLOCKED=YES reaches the Swift code, next to DEBUG
+        working-directory: app/apple
+        run: |
+          xcodebuild -showBuildSettings -project SumiApp.xcodeproj -scheme SumiApp -configuration Debug SUMI_PRO_UNLOCKED=YES \
+            | grep -E '^ *SWIFT_ACTIVE_COMPILATION_CONDITIONS = .*DEBUG.*SUMI_PRO_UNLOCKED_YES'
+          xcodebuild -showBuildSettings -project SumiApp.xcodeproj -scheme SumiApp -configuration Release \
+            | grep -E '^ *SWIFT_ACTIVE_COMPILATION_CONDITIONS = .*SUMI_PRO_UNLOCKED_NO'
       - name: Check that SumiApp runs in the App Sandbox
         run: app/apple/scripts/check-sandbox.sh app/apple/build/DerivedData/Build/Products/Debug/SumiApp.app
       - name: Check the Quick Look extension inside SumiApp

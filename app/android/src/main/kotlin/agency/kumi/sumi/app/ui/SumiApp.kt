@@ -1,6 +1,8 @@
 package agency.kumi.sumi.app.ui
 
 import agency.kumi.sumi.app.ReaderViewModel
+import agency.kumi.sumi.app.pro.ProStore
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
@@ -9,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -20,10 +23,21 @@ import androidx.compose.ui.platform.LocalContext
  */
 val pickerTypes = arrayOf("text/*", "application/octet-stream")
 
-/** The app: the home screen with recent files and folders, a folder, or the document being read. */
+/**
+ * The app: the home screen with recent files and folders, a folder, or the
+ * document being read; and the SumiApp Pro screen over them when it is
+ * open.
+ */
 @Composable
-fun SumiApp(viewModel: ReaderViewModel) {
+fun SumiApp(viewModel: ReaderViewModel, pro: ProStore) {
     AppTheme {
+        var showsPro by rememberSaveable { mutableStateOf(false) }
+        if (showsPro) {
+            BackHandler { showsPro = false }
+            ProScreen(pro, onBack = { showsPro = false })
+            return@AppTheme
+        }
+
         val context = LocalContext.current
         val snackbarHostState = remember { SnackbarHostState() }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -74,6 +88,8 @@ fun SumiApp(viewModel: ReaderViewModel) {
                 onRemoveRecent = viewModel::removeRecent,
                 onOpenRecentFolder = viewModel::openRecentFolder,
                 onRemoveRecentFolder = viewModel::removeRecentFolder,
+                proUnlocked = pro.isUnlocked,
+                onOpenPro = { showsPro = true },
             )
             // A reader of its own for each file; a file read again keeps its reader.
             else -> key(document.identity) {

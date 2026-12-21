@@ -270,21 +270,105 @@ recent files and come back to the same place after a restart, and open a
 folder and follow a link between its files
 ([`iOSUITests`](apple/iOSUITests)).
 
+## SumiApp Pro
+
+Reading is free. SumiApp Pro is one in-app purchase, with no subscription
+and no account, that adds features for people who read a lot: tabs and
+windows, search across a folder, their own themes, and export to PDF and
+HTML. The features come one pull request at a time; this part is the
+purchase itself.
+
+### Mac, iPhone and iPad
+
+- SumiApp > SumiApp Pro… on the Mac, and the Pro button at the top of the
+  home screen on iPhone and iPad, show what Pro adds, its price in the
+  buyer's currency, Buy, and Restore Purchases.
+- The purchase is the non-consumable `agency.kumi.sumi.app.pro`, bought
+  and kept with StoreKit 2. The Mac and iOS apps share their bundle
+  identifier, so they can be one App Store app with Universal Purchase:
+  bought once, Pro is unlocked on every Mac, iPhone and iPad with the same
+  Apple Account. Purchases from another device, approvals of Ask to Buy,
+  refunds and restores reach the app while it runs.
+- Run from Xcode, both schemes buy from a local test store,
+  [`SumiApp.storekit`](apple/SumiApp.storekit) (6.99 USD), and never reach
+  the App Store. Xcode's Debug > StoreKit > Manage Transactions shows and
+  refunds those purchases.
+- In App Store Connect the product needs to exist with the same
+  identifier before a TestFlight or App Store build can sell it; its price
+  and any launch price are set there, not in the code.
+
+The tests buy Pro in the local test store inside the app, where
+StoreKitTest works: the price loads, Buy unlocks Pro, a refund locks it
+again and an earlier purchase is found
+([`ProStoreTests.swift`](apple/iOSTests/ProStoreTests.swift)). The iOS
+26.5 simulator that CI has does not hand the test store to StoreKit
+(Apple's FB22237318), so these tests are skipped on exactly that error and
+fail on any other; they run where the simulator works. UI tests check the
+Pro sheet, locked and unlocked; debug builds take
+`SUMI_UITEST_PRO=unlocked` from them, since they run in a process of their
+own. The rules that decide whether Pro is unlocked are tested in
+`SumiReaderKit`.
+
+### Android
+
+- The star button at the top of the home screen opens SumiApp Pro: what it
+  adds, its price in the buyer's currency from Google Play, Buy, and
+  Restore purchase.
+- The purchase is the one-time product `agency.kumi.sumi.app.pro`, bought
+  with Google Play Billing (Play Billing Library 8). It unlocks Pro on the
+  Android devices of the same Google account. Google Play and the App
+  Store cannot share a purchase without an account of our own, which the
+  plan rules out, so Android is bought separately from the Apple devices.
+- The app asks Google Play for its purchases when it starts and when it
+  comes back, so purchases from another device, payments that complete
+  later (cash at a shop, for instance) and refunds are seen. A completed
+  purchase is acknowledged at once, as Google Play requires within three
+  days.
+- In Play Console the product needs to exist with the same identifier
+  before a test or store build can sell it; its price and any launch
+  price are set there. License testers can buy it without being charged.
+
+Tests use a store in memory in place of Google Play, which Robolectric
+does not have: buying, a cancelled purchase screen, a pending payment, an
+earlier purchase, a refund and Google Play being unavailable
+([`ProStoreTest`](android/src/test/kotlin/agency/kumi/sumi/app/pro/ProStoreTest.kt),
+[`ProAppTest`](android/src/test/kotlin/agency/kumi/sumi/app/ProAppTest.kt)).
+
+### Building with Pro unlocked
+
+The code of Pro is open source like the rest of the app. A build from
+source can unlock it without buying:
+
+```sh
+# Mac, iPhone and iPad
+cd app/apple && xcodegen
+xcodebuild -project SumiApp.xcodeproj -scheme SumiApp SUMI_PRO_UNLOCKED=YES
+# Android
+cd android && ./gradlew :sumi-app:installDebug -PsumiProUnlocked=true
+```
+
+The Pro screen then says that Pro is unlocked in this build. The SumiApp
+name and icon are not part of the open source license; a build published
+by someone else needs a name and icon of its own.
+
 ## Layout
 
 | Path | Contents |
 | :--- | :--- |
 | `apple/project.yml` | XcodeGen project for the app. |
-| `apple/Shared` | SwiftUI code shared by macOS, iOS and iPadOS: the document type, the document and folder models, the reader's theme, image loading, file and folder watching, the outline and the file list. |
+| `apple/Shared` | SwiftUI code shared by macOS, iOS and iPadOS: the document type, the document and folder models, the reader's theme, image loading, file and folder watching, the outline and the file list, and SumiApp Pro (its App Store purchase and screen). |
+| `apple/SumiApp.storekit` | The local test store for SumiApp Pro, used when running from Xcode and by the UI tests. |
 | `apple/macOS` | The macOS app: windows, the Sumi view, menus, settings, and the folders the user gave access to. |
 | `apple/iOS` | The iOS and iPadOS app: the home screen with recent files and folders, a folder's file list, the reader with its contents and find, and the Sumi view. |
+| `apple/iOSTests` | Tests that run inside the iOS app: buying SumiApp Pro in the local test store. |
 | `apple/iOSUITests` | UI tests of the iOS and iPadOS app, run on an iPhone and an iPad simulator. |
-| `apple/SumiReaderKit` | Logic that draws nothing (reading and decoding files, resolving links and images, heading anchors, reading positions, recent files, listing folders, folder bookmarks and access, the part of a file a preview shows), tested with `swift test --package-path app/apple/SumiReaderKit`, on macOS and on the iOS simulator. |
+| `apple/SumiReaderKit` | Logic that draws nothing (reading and decoding files, resolving links and images, heading anchors, reading positions, recent files, listing folders, folder bookmarks and access, the part of a file a preview shows, whether Pro is unlocked), tested with `swift test --package-path app/apple/SumiReaderKit`, on macOS and on the iOS simulator. |
 | `apple/QuickLook` | The Quick Look preview extension. |
 | `apple/SumiApp.entitlements` | The App Sandbox entitlements of the app. |
 | `apple/SumiQuickLook.entitlements` | The App Sandbox entitlements of the Quick Look extension. |
 | `android` | The Android app, a Gradle module (`:sumi-app`) of the build in [`android`](../android), next to the library and the demo. |
-| `android/src/main/kotlin/agency/kumi/sumi/app/reader` | Logic that draws nothing (decoding files, reading them through the content resolver, listing folders, paths and links inside them, heading anchors, the outline, recent files and folders, the file read last in each folder and reading positions), tested on the JVM and with Robolectric. |
+| `android/src/main/kotlin/agency/kumi/sumi/app/reader` | Logic that draws nothing (decoding files, reading them through the content resolver, listing folders, paths and links inside them, heading anchors, the outline, recent files and folders, the file read last in each folder, reading positions, whether Pro is unlocked), tested on the JVM and with Robolectric. |
+| `android/src/main/kotlin/agency/kumi/sumi/app/pro` | SumiApp Pro: Google Play Billing behind an interface, and the store the screens read. |
 | `android/src/main/kotlin/agency/kumi/sumi/app/ui` | The Compose screens: home with recent files and folders, a folder's file list, the reader, the outline and images. |
 
 
