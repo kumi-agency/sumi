@@ -116,8 +116,33 @@ final class ReaderModel: ObservableObject {
     /// Opens the document at the heading of `fragment` instead of where the
     /// reader was last time.
     func show(anchor fragment: String) {
+        show(.anchor(fragment))
+    }
+
+    /// A place to go to in the document.
+    enum Place {
+        /// The heading that a `#fragment` link names.
+        case anchor(String)
+        /// A block, or the nearest one when the file changed since the id
+        /// was taken (a search result, for instance).
+        case block(UInt64)
+    }
+
+    /// Opens the document at `place` instead of where the reader was last
+    /// time.
+    func show(_ place: Place) {
         restored = true
-        scroll(toAnchor: fragment)
+        go(to: place)
+    }
+
+    /// Scrolls to `place`.
+    func go(to place: Place) {
+        switch place {
+        case .anchor(let fragment):
+            scroll(toAnchor: fragment)
+        case .block(let id):
+            if let block = ReadingPositions.nearest(to: id, in: blocks.map(\.id)) { scroll(to: block) }
+        }
     }
 
     /// Goes back to where the reader was the last time this file was open.

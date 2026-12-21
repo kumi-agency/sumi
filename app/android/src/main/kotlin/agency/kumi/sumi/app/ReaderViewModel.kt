@@ -3,7 +3,11 @@ package agency.kumi.sumi.app
 import agency.kumi.sumi.app.reader.DocumentLoader
 import agency.kumi.sumi.app.reader.DocumentLoader.Failure
 import agency.kumi.sumi.app.reader.DocumentLoader.LoadException
+import agency.kumi.sumi.app.pro.ProStore
 import agency.kumi.sumi.app.reader.FileLinkResult
+import agency.kumi.sumi.app.reader.FileSearchResult
+import agency.kumi.sumi.app.reader.FolderSearch
+import agency.kumi.sumi.app.reader.FolderSearcher
 import agency.kumi.sumi.app.reader.FolderLoader
 import agency.kumi.sumi.app.reader.FolderNode
 import agency.kumi.sumi.app.reader.FolderPaths
@@ -17,6 +21,7 @@ import agency.kumi.sumi.app.reader.ReaderDocument
 import agency.kumi.sumi.app.reader.ReadingPositions
 import agency.kumi.sumi.app.reader.RecentFile
 import agency.kumi.sumi.app.reader.RecentFiles
+import agency.kumi.sumi.app.reader.SearchHit
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -31,6 +36,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,6 +94,31 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
 
     var message: ReaderMessage? by mutableStateOf(null)
         private set
+
+    /**
+     * Whether the folder's search field is open (SumiApp Pro). It stays
+     * open while a result is read over the list, until it is closed.
+     */
+    var isSearchOpen: Boolean by mutableStateOf(false)
+        private set
+
+    /** What is typed in the folder's search field. */
+    var searchQuery: String by mutableStateOf("")
+        private set
+
+    /** The files of the open folder that have the query, in the order of the list. */
+    var searchResults: List<FileSearchResult> by mutableStateOf(emptyList())
+        private set
+
+    /** The number of matches in all files, up to [FolderSearch.TOTAL_LIMIT]. */
+    var searchMatchCount: Int by mutableStateOf(0)
+        private set
+
+    var isSearching: Boolean by mutableStateOf(false)
+        private set
+
+    private val searcher = FolderSearcher(resolver)
+    private var searchJob: Job? = null
 
     private var started = false
     private var loadJob: Job? = null
@@ -163,6 +194,15 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
 
     /** Shows a file of the open folder, at the heading of [fragment] if given. */
     fun openFolderFile(node: FolderNode, fragment: String? = null) {
+        openFolderFile(node, fragment, block = null)
+    }
+
+    /** Shows a file of the open folder at a search hit. */
+    fun openSearchHit(node: FolderNode, hit: SearchHit) {
+        openFolderFile(node, fragment = null, block = hit.blockId)
+    }
+
+    private fun openFolderFile(node: FolderNode, fragment: String?, block: ULong?) {
         val open = folder ?: return
         folderFile = node.documentId
         load(
@@ -172,7 +212,51 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
             title = node.name,
             path = node.path,
             fragment = fragment,
+            block = block,
         )
+    }
+
+    /**
+     * Searches the open folder for [query] a moment after the last change,
+     * so that typing does not start a search for every letter. Without
+     * SumiApp Pro nothing is searched; the screen shows what Pro adds.
+     */
+    fun search(query: String) {
+        searchQuery = query
+        searchAgain(delayMillis = 250)
+    }
+
+    fun openSearch() {
+        isSearchOpen = true
+    }
+
+    fun closeSearch() {
+        clearSearch()
+    }
+
+    /** Searches again, after the folder was listed again or Pro was unlocked. */
+    fun searchAgain(delayMillis: Long = 0) {
+        searchJob?.cancel()
+        val open = folder
+        val normalized = FolderSearch.normalized(searchQuery)
+        if (open == null || normalized == null || !ProStore.get(getApplication()).isUnlocked) {
+            searchResults = emptyList()
+            searchMatchCount = 0
+            isSearching = false
+            return
+        }
+        isSearching = true
+        searchJob = viewModelScope.launch {
+            if (delayMillis > 0) delay(delayMillis)
+            val job = coroutineContext[Job]
+            val (results, count) = withContext(Dispatchers.IO) {
+                searcher.search(normalized, open) { job?.isActive != false }
+            }
+            if (!isActive) return@launch
+            searchResults = results
+            searchMatchCount = count
+            isSearching = false
+        }
     }
 
     /** Lists the open folder again, for files that were added, renamed or deleted. */
@@ -186,7 +270,10 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
                 // Keep showing what was listed before.
                 return@launch
             }
-            if (folder === open && listed.listing != open.listing) folder = listed
+            if (folder === open && listed.listing != open.listing) {
+                folder = listed
+                if (searchQuery.isNotEmpty()) searchAgain()
+            }
         }
     }
 
@@ -268,6 +355,7 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         title: String? = null,
         path: String? = null,
         fragment: String? = null,
+        block: ULong? = null,
     ) {
         loadJob?.cancel()
         isLoading = true
@@ -279,7 +367,7 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
                 val name = title ?: file.name ?: untitled
                 val saved = positions.position(key)
                 val parsed = withContext(Dispatchers.Default) {
-                    ReaderDocument.from(key, name, file.text, saved, path = path, fragment = fragment)
+                    ReaderDocument.from(key, name, file.text, saved, path = path, fragment = fragment, block = block)
                 }
                 document = parsed
                 savedState[KEY_URI] = key
@@ -326,6 +414,7 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         loadJob?.cancel()
         folderJob?.cancel()
         setFromOtherApp(false)
+        clearSearch()
         document = null
         folder = null
         folderFile = null
@@ -368,7 +457,18 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
     }
 
     /** Forgets the open folder, when a file is opened on its own. */
+    private fun clearSearch() {
+        isSearchOpen = false
+        searchJob?.cancel()
+        searchQuery = ""
+        searchResults = emptyList()
+        searchMatchCount = 0
+        isSearching = false
+        searcher.clear()
+    }
+
     private fun leaveFolder() {
+        clearSearch()
         folderJob?.cancel()
         if (folder == null && savedState.get<String>(KEY_FOLDER) == null) return
         folder = null

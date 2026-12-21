@@ -110,6 +110,12 @@ fun ReaderScreen(
     val scope = rememberCoroutineScope()
     // A new list for each file, so that it starts where the file was left.
     val listState = key(document.identity) { rememberLazyListState(document.initialRow) }
+    // A search result in the file already shown moves the list there.
+    LaunchedEffect(document.jump) {
+        if (document.jump != null && listState.firstVisibleItemIndex != document.initialRow) {
+            listState.scrollToItem(document.initialRow)
+        }
+    }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val wide = outlineBeside
     val hasOutline = document.outline.isNotEmpty()

@@ -49,6 +49,9 @@ fun SumiApp(viewModel: ReaderViewModel, pro: ProStore) {
         }
         val openFolder = { folderPicker.launch(null) }
 
+        // Buying Pro while a search is typed shows its results.
+        LaunchedEffect(pro.isUnlocked) { viewModel.searchAgain() }
+
         val message = viewModel.message
         var shownMessage by rememberSaveable { mutableLongStateOf(0L) }
         LaunchedEffect(message) {
@@ -76,6 +79,19 @@ fun SumiApp(viewModel: ReaderViewModel, pro: ProStore) {
                 onSavePosition = viewModel::savePosition,
                 onFileLink = viewModel::openLinkedFile,
                 localImages = remember(document, folder) { document?.let(viewModel::localImages) },
+                search = FolderSearchUi(
+                    isOpen = viewModel.isSearchOpen,
+                    query = viewModel.searchQuery,
+                    results = viewModel.searchResults,
+                    matchCount = viewModel.searchMatchCount,
+                    isSearching = viewModel.isSearching,
+                    proUnlocked = pro.isUnlocked,
+                    onQueryChange = viewModel::search,
+                    onOpenHit = viewModel::openSearchHit,
+                    onShowPro = { showsPro = true },
+                    onOpen = viewModel::openSearch,
+                    onClose = viewModel::closeSearch,
+                ),
             )
             document == null -> HomeScreen(
                 recentFiles = viewModel.recentFiles,

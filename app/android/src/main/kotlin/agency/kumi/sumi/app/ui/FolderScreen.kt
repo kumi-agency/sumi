@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,6 +97,7 @@ fun FolderScreen(
     onSavePosition: (ReaderDocument, ULong?) -> Unit,
     onFileLink: (LinkTarget.File) -> FileLinkResult,
     localImages: LocalImages?,
+    search: FolderSearchUi,
 ) {
     val width = LocalConfiguration.current.screenWidthDp
     val wide = width >= WIDE_LAYOUT_DP
@@ -138,6 +140,7 @@ fun FolderScreen(
             onRefresh = onRefresh,
             onOpenFile = onOpenFile,
             onOpenFolder = onOpenFolder,
+            search = search,
             modifier = modifier,
         )
     }
@@ -215,52 +218,71 @@ private fun FolderFilesPane(
     onRefresh: () -> Unit,
     onOpenFile: () -> Unit,
     onOpenFolder: () -> Unit,
+    search: FolderSearchUi,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val searching = search.isOpen
+    BackHandler(enabled = searching, onBack = search.onClose)
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.close_folder))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_folder))
-                    }
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
+            if (searching) {
+                TopAppBar(
+                    title = { FolderSearchField(search) },
+                    navigationIcon = {
+                        IconButton(onClick = search.onClose) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.search_close))
                         }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.open_file_menu)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onOpenFile()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.open_folder_menu)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onOpenFolder()
-                                },
-                            )
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        IconButton(onClick = onClose) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.close_folder))
                         }
-                    }
-                },
-            )
+                    },
+                    actions = {
+                        IconButton(onClick = search.onOpen, modifier = Modifier.testTag("search-folder")) {
+                            Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search_folder))
+                        }
+                        IconButton(onClick = onRefresh) {
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_folder))
+                        }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.open_file_menu)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onOpenFile()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.open_folder_menu)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onOpenFolder()
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
         },
         snackbarHost = { if (snackbarHostState != null) SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (listing.nodes.isEmpty()) {
+            if (searching && search.isActive) {
+                FolderSearchResults(search, Modifier.weight(1f))
+            } else if (listing.nodes.isEmpty()) {
                 if (!isLoading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Hint(stringResource(R.string.folder_empty))

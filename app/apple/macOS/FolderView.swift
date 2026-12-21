@@ -19,12 +19,19 @@ struct FolderWindow: View {
 /// file being read, and the file.
 struct FolderView: View {
     @StateObject private var folder: FolderModel
+    @StateObject private var search: FolderSearchModel
+    @ObservedObject private var pro = ProStore.shared
     @EnvironmentObject private var library: FolderLibrary
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
 
     init(value: FolderWindowValue) {
-        _folder = StateObject(wrappedValue: FolderModel(path: value.path, access: FolderLibrary.shared.access))
+        let folder = FolderModel(path: value.path, access: FolderLibrary.shared.access)
+        _folder = StateObject(wrappedValue: folder)
+        _search = StateObject(wrappedValue: FolderSearchModel(
+            root: URL(fileURLWithPath: value.path, isDirectory: true),
+            files: { [weak folder] in folder?.listing.files ?? [] }
+        ))
     }
 
     var body: some View {
@@ -52,8 +59,27 @@ struct FolderView: View {
 
     private var browser: some View {
         NavigationSplitView {
-            FileSidebar(folder: folder)
-                .navigationSplitViewColumnWidth(min: 180, ideal: 240, max: 420)
+            Group {
+                if search.isActive {
+                    FolderSearchResults(
+                        search: search,
+                        pro: pro,
+                        open: { file, block in folder.select(file, block: block) },
+                        showPro: { openWindow(id: ProCommands.windowID) }
+                    )
+                } else {
+                    FileSidebar(folder: folder)
+                }
+            }
+            // SumiApp Pro: search every file of the folder.
+            .searchable(text: $search.query, placement: .sidebar, prompt: "Search in Folder")
+            .onChange(of: folder.listing) { _ in
+                if search.isActive { search.refresh() }
+            }
+            .onChange(of: pro.isUnlocked) { _ in
+                if search.isActive { search.refresh() }
+            }
+            .navigationSplitViewColumnWidth(min: 180, ideal: 240, max: 420)
         } content: {
             Group {
                 if let document = folder.document {

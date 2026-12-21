@@ -13,6 +13,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -44,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.Duration
 
 /** The app as a whole: opening files and folders in its ways, the outline and recent files. */
 @RunWith(AndroidJUnit4::class)
@@ -62,6 +65,7 @@ class ReaderAppTest {
     @Before
     fun useAStoreInMemory() {
         ProStore.reset()
+        ProStore.buildUnlockedOverride = null
         ProStore.gatewayFactory = { FakeBillingGateway() }
     }
 
@@ -293,6 +297,62 @@ class ReaderAppTest {
         var result: FileLinkResult? = null
         scenario.onActivity { result = model.openLinkedFile(LinkTarget.File(path, fragment)) }
         return result!!
+    }
+
+    /**
+     * Types in the folder's search field and lets the search wait out its
+     * pause after typing: Robolectric's clock only moves when told to.
+     */
+    private fun typeSearch(text: String) {
+        compose.onNodeWithTag("search-field").performTextInput(text)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
+    @Test
+    fun searchesTheFolderWithPro() {
+        ProStore.buildUnlockedOverride = true
+        makeFolder()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            pickFolder(scenario)
+            waitFor(scenario, "README.md")
+            compose.onNodeWithTag("search-folder").performClick()
+            typeSearch("setup")
+            waitForTag("search-results")
+            waitFor("guide/intro.md")
+            compose.onNodeWithTag("search-summary").assertTextEquals("2 matches in 1 file")
+
+            // A hit opens its file there, not at the top.
+            compose.onNodeWithText("Setup text.").performClick()
+            // The hit's line is in the results too: wait for the reader.
+            waitForTag("document")
+            waitFor(scenario, "Setup text.")
+            compose.onNodeWithText("Intro text.").assertDoesNotExist()
+
+            // Back returns to the results, and closing the search to the files.
+            compose.onNodeWithContentDescription(string(R.string.back)).performClick()
+            waitForTag("search-results")
+            compose.onNodeWithContentDescription(string(R.string.search_close)).performClick()
+            waitForTag("file-tree")
+
+            compose.onNodeWithTag("search-folder").performClick()
+            typeSearch("nowhere")
+            waitForTag("search-empty")
+        }
+    }
+
+    @Test
+    fun searchingTheFolderShowsWhatProAddsWithoutPro() {
+        makeFolder()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            pickFolder(scenario)
+            waitFor(scenario, "README.md")
+            compose.onNodeWithTag("search-folder").performClick()
+            compose.onNodeWithTag("search-field").performTextInput("setup")
+            waitForTag("search-locked")
+            compose.onNodeWithTag("search-results").assertDoesNotExist()
+            compose.onNodeWithTag("search-show-pro").performClick()
+            waitForTag("pro-back")
+        }
     }
 
     @Test
