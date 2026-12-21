@@ -12,7 +12,7 @@ final class ProStore: ObservableObject {
     /// without the App Store (see the README). Debug builds also take
     /// `SUMI_UITEST_PRO=unlocked` from the UI tests, which cannot reach the
     /// local test store from their own process.
-    static var unlockedByBuild: Bool {
+    nonisolated static var unlockedByBuild: Bool {
         #if SUMI_PRO_UNLOCKED_YES
         return true
         #elseif DEBUG
