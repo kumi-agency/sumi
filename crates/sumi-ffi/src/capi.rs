@@ -202,6 +202,42 @@ pub unsafe extern "C" fn sumi_math_layout(
     })
 }
 
+/// `markdown` as one self-contained HTML page titled `title`, with `css` in
+/// place of the built-in style sheet when it is not empty, and with the
+/// light look alone when `print` is set. Returns a string.
+///
+/// # Safety
+///
+/// As for [`sumi_parse`], for the three strings.
+#[no_mangle]
+pub unsafe extern "C" fn sumi_render_html(
+    markdown: *const u8,
+    markdown_len: usize,
+    title: *const u8,
+    title_len: usize,
+    css: *const u8,
+    css_len: usize,
+    print: bool,
+) -> SumiBuffer {
+    respond(|| {
+        // SAFETY: see above.
+        let (markdown, title, css) = unsafe {
+            (
+                text(markdown, markdown_len),
+                text(title, title_len),
+                text(css, css_len),
+            )
+        };
+        let html = crate::render_html(
+            markdown.into_owned(),
+            title.into_owned(),
+            css.into_owned(),
+            print,
+        );
+        Ok(flat::encode(&html))
+    })
+}
+
 /// The language names and aliases that [`sumi_highlight_code`] knows.
 /// Returns a list of strings.
 #[no_mangle]
@@ -360,6 +396,25 @@ mod tests {
             take(sumi_highlight_languages()),
             flat::encode(&crate::highlight_languages())
         );
+
+        let (title, css) = ("Notes 👋", "body { margin: 0; }");
+        for (css, print) in [("", false), ("", true), (css, false)] {
+            // SAFETY: valid strings.
+            let response = take(unsafe {
+                sumi_render_html(
+                    src.as_ptr(),
+                    src.len(),
+                    title.as_ptr(),
+                    title.len(),
+                    css.as_ptr(),
+                    css.len(),
+                    print,
+                )
+            });
+            let expected = crate::render_html(src.into(), title.into(), css.into(), print);
+            assert!(expected.contains("<title>Notes 👋</title>"));
+            assert_eq!(response, flat::encode(&expected));
+        }
         assert_eq!(sumi_format_version(), flat::FORMAT_VERSION);
     }
 

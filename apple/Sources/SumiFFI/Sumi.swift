@@ -25,6 +25,20 @@ public func setTaskChecked(markdown: String, blockId: UInt64, checked: Bool) -> 
     return takeValue(response) { try $0.optional { try $0.string() } }
 }
 
+/// `markdown` as one self-contained HTML page titled `title`, read as
+/// SumiApp reads it (with math) and with highlighted code. Headings get
+/// GitHub-style ids, and the built-in style sheet follows light and dark
+/// mode; `css` replaces it when given. `forPrint` keeps its light look
+/// alone, for paper and PDF.
+public func renderHtml(markdown: String, title: String, css: String? = nil, forPrint: Bool = false) -> String {
+    let response = withUTF8(markdown) { markdown, markdownLen in
+        withUTF8(title) { title, titleLen in
+            withUTF8(css ?? "") { sumi_render_html(markdown, markdownLen, title, titleLen, $0, $1, forPrint) }
+        }
+    }
+    return takeValue(response) { try $0.string() }
+}
+
 /// Splits code into semantic tokens for syntax highlighting. `language` is
 /// a code block's info string, such as `rust` or `ts`.
 ///

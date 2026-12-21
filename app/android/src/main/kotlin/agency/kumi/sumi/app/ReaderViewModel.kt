@@ -1,16 +1,16 @@
 package agency.kumi.sumi.app
 
+import agency.kumi.sumi.app.pro.ProStore
 import agency.kumi.sumi.app.reader.DocumentLoader
 import agency.kumi.sumi.app.reader.DocumentLoader.Failure
 import agency.kumi.sumi.app.reader.DocumentLoader.LoadException
-import agency.kumi.sumi.app.pro.ProStore
 import agency.kumi.sumi.app.reader.FileLinkResult
 import agency.kumi.sumi.app.reader.FileSearchResult
-import agency.kumi.sumi.app.reader.FolderSearch
-import agency.kumi.sumi.app.reader.FolderSearcher
 import agency.kumi.sumi.app.reader.FolderLoader
 import agency.kumi.sumi.app.reader.FolderNode
 import agency.kumi.sumi.app.reader.FolderPaths
+import agency.kumi.sumi.app.reader.FolderSearch
+import agency.kumi.sumi.app.reader.FolderSearcher
 import agency.kumi.sumi.app.reader.FolderSelections
 import agency.kumi.sumi.app.reader.LinkTarget
 import agency.kumi.sumi.app.reader.LocalImages
@@ -22,6 +22,7 @@ import agency.kumi.sumi.app.reader.ReadingPositions
 import agency.kumi.sumi.app.reader.RecentFile
 import agency.kumi.sumi.app.reader.RecentFiles
 import agency.kumi.sumi.app.reader.SearchHit
+import agency.kumi.sumi.ffi.renderHtml
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -232,6 +233,23 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
 
     fun closeSearch() {
         clearSearch()
+    }
+
+    /** Writes [document] as one HTML page to [uri], a file the user named in the system's save dialog. */
+    fun exportHtml(document: ReaderDocument, uri: Uri) {
+        viewModelScope.launch {
+            val written = try {
+                withContext(Dispatchers.IO) {
+                    val html = renderHtml(document.markdown, document.title.substringBeforeLast('.').ifBlank { document.title })
+                    resolver.openOutputStream(uri, "wt")?.use { it.write(html.toByteArray()) } != null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            show(if (written) R.string.export_done else R.string.export_failed)
+        }
     }
 
     /** Searches again, after the folder was listed again or Pro was unlocked. */

@@ -318,6 +318,19 @@ pub fn math_layout(latex: String, display: bool) -> Result<MathLayout, MathError
     sumi_math::layout(&latex, display)
 }
 
+/// `markdown` as one self-contained HTML page titled `title`, read as
+/// SumiApp reads it (with math) and with highlighted code: see
+/// [`sumi_html::render_page`]. `css`, when not empty, replaces the built-in
+/// style sheet; `print` keeps its light look alone, for paper and PDF.
+pub fn render_html(markdown: String, title: String, css: String, print: bool) -> String {
+    let mut options = sumi_html::HtmlOptions::new(title);
+    options.print = print;
+    if !css.is_empty() {
+        options.css = Some(css);
+    }
+    sumi_html::render_page(&markdown, &options)
+}
+
 /// Sets the checkbox of the GFM task list item `block_id` in `markdown`.
 ///
 /// Returns the edited text, or `None` if `block_id` is not a task list item

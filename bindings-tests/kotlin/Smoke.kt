@@ -16,6 +16,7 @@ import agency.kumi.sumi.ffi.MathFont
 import agency.kumi.sumi.ffi.MathItem
 import agency.kumi.sumi.ffi.mathLayout
 import agency.kumi.sumi.ffi.parse
+import agency.kumi.sumi.ffi.renderHtml
 import agency.kumi.sumi.ffi.setTaskChecked
 
 fun check(condition: Boolean, message: String) {
@@ -104,6 +105,12 @@ fun main(args: Array<String>) {
     check(tokens.map { it.kind } == listOf(CodeTokenKind.KEYWORD, CodeTokenKind.STRING), "highlightCode kinds")
     check(tokens[1].utf16Start == 8u && tokens[1].utf16End == 12u, "highlightCode offsets")
     check("kotlin" in highlightLanguages(), "highlightLanguages")
+    // An HTML page with highlighted code.
+    val page = renderHtml("# Hi\n\n```kotlin\nval x = 1\n```\n", "Notes 👋")
+    check("<title>Notes 👋</title>" in page && "<h1 id=\"hi\">Hi</h1>" in page, "renderHtml page")
+    check("<span class=\"tok-keyword\">val</span>" in page, "renderHtml code")
+    check("body { margin: 0; }" in renderHtml("text", "t", css = "body { margin: 0; }"), "renderHtml css")
+    check("prefers-color-scheme: dark" !in renderHtml("text", "t", forPrint = true), "renderHtml print")
     check(highlightCode("x", "no-such-language").isEmpty(), "unknown language")
 
     // A lone surrogate is replaced instead of failing.

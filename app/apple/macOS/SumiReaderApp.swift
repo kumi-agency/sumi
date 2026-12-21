@@ -23,6 +23,7 @@ struct SumiReaderApp: App {
             ReaderCommands(settings: settings)
             FindCommands()
             ProCommands()
+            ExportCommands()
         }
 
         // Folder windows, opened with File > Open Folder, by dropping a

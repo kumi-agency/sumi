@@ -5,9 +5,11 @@
 	<!-- The App Sandbox, required for the Mac App Store. -->
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
-	<!-- Read, never write, the files and folders the user opens, drops on
-	     the app or chooses in an open panel. -->
-	<key>com.apple.security.files.user-selected.read-only</key>
+	<!-- The files and folders the user opens, drops on the app or chooses
+	     in an open panel, which the app only reads, and the files the user
+	     names in a save panel (File > Export, SumiApp Pro), which it
+	     writes. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
 	<!-- Security-scoped bookmarks, to read chosen folders again after a
 	     restart. -->

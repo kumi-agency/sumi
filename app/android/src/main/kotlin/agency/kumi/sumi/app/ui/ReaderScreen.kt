@@ -209,6 +209,7 @@ fun ReaderScreen(
         )
     }
 
+    val export = LocalDocumentExport.current
     val screen: @Composable () -> Unit = {
         Scaffold(
             topBar = {
@@ -224,6 +225,8 @@ fun ReaderScreen(
                         onShowOutline = { scope.launch { drawerState.open() } },
                         onOpenFile = onOpenFile,
                         onOpenFolder = onOpenFolder,
+                        onExportHtml = export?.let { { it.exportHtml(document) } },
+                        onPrint = export?.let { { it.print(document) } },
                     )
                 }
             },
@@ -287,6 +290,8 @@ private fun ReaderTopBar(
     onShowOutline: () -> Unit,
     onOpenFile: () -> Unit,
     onOpenFolder: () -> Unit,
+    onExportHtml: (() -> Unit)?,
+    onPrint: (() -> Unit)?,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     TopAppBar(
@@ -326,6 +331,24 @@ private fun ReaderTopBar(
                             onOpenFolder()
                         },
                     )
+                    if (onExportHtml != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.export_html)) },
+                            onClick = {
+                                menuOpen = false
+                                onExportHtml()
+                            },
+                        )
+                    }
+                    if (onPrint != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.export_print)) },
+                            onClick = {
+                                menuOpen = false
+                                onPrint()
+                            },
+                        )
+                    }
                 }
             }
         },

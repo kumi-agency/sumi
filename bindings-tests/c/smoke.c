@@ -67,6 +67,17 @@ static void test_functions(void) {
     CHECK(u32_at(tokens.data + 2) == 2); /* `let` and the string */
     sumi_buffer_free(tokens);
 
+    /* An HTML page, as a string: status, then its length and bytes. */
+    SumiBuffer page = sumi_render_html(bytes(md), strlen(md), bytes("Notes"), 5, NULL, 0, false);
+    CHECK(page.data[1] == 0);
+    CHECK(u32_at(page.data + 2) == page.len - 6);
+    char *html = malloc(page.len - 5);
+    memcpy(html, page.data + 6, page.len - 6);
+    html[page.len - 6] = '\0';
+    CHECK(strstr(html, "<title>Notes</title>") != NULL);
+    free(html);
+    sumi_buffer_free(page);
+
     SumiBuffer languages = sumi_highlight_languages();
     CHECK(languages.data[1] == 0);
     CHECK(u32_at(languages.data + 2) > 10);

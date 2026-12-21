@@ -74,6 +74,7 @@ enum Bench {
         precondition(!highlightCode(code: "let x = 1", language: "rust").isEmpty)
         precondition(!highlightLanguages().isEmpty)
         precondition(setTaskChecked(markdown: "text", blockId: 0, checked: true) == nil)
+        precondition(renderHtml(markdown: "# Hi", title: "Notes").contains("<title>Notes</title>"))
 
         let cases: [(String, () throws -> Double)] = [
             ("Mixed document, 4 chars per push", { try stream(chunks(mixed, 4)) }),
