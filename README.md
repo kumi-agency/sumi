@@ -19,6 +19,7 @@ are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 | [`sumi-core`](crates/sumi-core) | Parser, flat IR, UTF-16 offsets, table of contents and the streaming parser. Pure Rust, no I/O. |
 | [`sumi-highlight`](crates/sumi-highlight) | Small syntax highlighter for code blocks: semantic tokens with UTF-16 offsets, one Cargo feature per language. No dependencies. |
 | [`sumi-math`](crates/sumi-math) | Lays out LaTeX formulas (KaTeX syntax) with [RaTeX](https://github.com/erweixin/RaTeX) as a list of glyphs, rules and paths that each platform draws. |
+| [`sumi-html`](crates/sumi-html) | Exports a document as one HTML page: heading anchors, highlighted code and a light and dark style sheet. |
 | [`sumi-ffi`](crates/sumi-ffi) | Bindings: a C interface for Swift, JNI for Android, both with hand-written wrappers. |
 
 ## The IR
