@@ -9,7 +9,12 @@
 #   running and when it is, saves the folder as a recent folder (which needs
 #   the sandbox grant that comes with the folder), brings the existing
 #   window back instead of opening a second one for the same folder, and
-#   still opens Markdown files as documents.
+#   still opens Markdown files as documents;
+# - without SumiApp Pro, a new window takes the place of the one before, so
+#   the app keeps one window.
+#
+# The first part runs with Pro unlocked by the debug setting
+# SUMI_UITEST_PRO=unlocked, so that every window stays open.
 #
 #   app/apple/scripts/check-open-folder.sh path/to/SumiApp.app
 set -euo pipefail
@@ -126,7 +131,7 @@ sleep 1
 defaults delete "$prefs" RecentFolders 2>/dev/null || true
 
 # Not running: the folder arrives while the app launches.
-open -a "$app" "$root/Notes" --args -ApplePersistenceIgnoreState YES
+open -a "$app" --env SUMI_UITEST_PRO=unlocked "$root/Notes" --args -ApplePersistenceIgnoreState YES
 for _ in $(seq 1 30); do
   pid=$(pgrep -x "$executable" | head -n 1 || true)
   [ -n "$pid" ] && break
@@ -177,3 +182,27 @@ if ! kill -0 "$pid" 2>/dev/null; then
   exit 1
 fi
 echo "SumiApp opens folders sent by the system."
+
+# Without Pro: one window, the newest.
+pkill -x "$executable" 2>/dev/null || true
+sleep 2
+open -a "$app" "$root/Notes" --args -ApplePersistenceIgnoreState YES
+pid=""
+for _ in $(seq 1 30); do
+  pid=$(pgrep -x "$executable" | head -n 1 || true)
+  [ -n "$pid" ] && break
+  sleep 1
+done
+if [ -z "$pid" ]; then
+  echo "SumiApp did not start without Pro" >&2
+  exit 1
+fi
+wait_windows "$base" "A folder without Pro"
+open -a "$app" "$root/Journal"
+sleep 4
+wait_windows "$base" "Another folder without Pro"
+open -a "$app" "$root/loose.md"
+sleep 4
+wait_windows "$base" "A Markdown file without Pro"
+echo "Without Pro a new window takes the place of the one before."
+pkill -x "$executable" 2>/dev/null || true

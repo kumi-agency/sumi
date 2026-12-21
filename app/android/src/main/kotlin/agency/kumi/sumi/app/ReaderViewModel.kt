@@ -22,6 +22,7 @@ import agency.kumi.sumi.app.reader.ReadingPositions
 import agency.kumi.sumi.app.reader.RecentFile
 import agency.kumi.sumi.app.reader.RecentFiles
 import agency.kumi.sumi.app.reader.SearchHit
+import agency.kumi.sumi.app.reader.Tabs
 import agency.kumi.sumi.ffi.renderHtml
 import android.app.Application
 import android.content.Context
@@ -84,6 +85,24 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
     /** The document being read, or `null` on the home screen and in a folder's file list. */
     var document: ReaderDocument? by mutableStateOf(null)
         private set
+
+    /**
+     * SumiApp Pro: the files open in tabs, in order, with [document] among
+     * them. Empty without Pro and in a folder, which has its own list.
+     */
+    var tabs: List<ReaderDocument> by mutableStateOf(emptyList())
+        private set
+
+    /**
+     * Whether files open in tabs (SumiApp Pro): opening a file then keeps
+     * the one before in a tab. Without Pro a file takes the place of the
+     * one before, and only the file being read is kept.
+     */
+    var tabsEnabled: Boolean = false
+        set(value) {
+            field = value
+            if (!value) tabs = emptyList()
+        }
 
     /** Whether a file or a folder is being read. */
     var isLoading: Boolean by mutableStateOf(false)
@@ -319,8 +338,46 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         return LocalImages(key) { url -> imageUri(open, from, url) }
     }
 
-    /** Back to the home screen, or from a file of a folder to the folder's file list. */
+    /**
+     * Shows the file of a tab, read again, so that it is up to date and
+     * opens where it was left.
+     */
+    fun selectTab(tab: ReaderDocument) {
+        if (tab === document) return
+        val key = tab.key
+        if (key == null) {
+            loadJob?.cancel()
+            isLoading = false
+            document = tab
+            savedState.remove<String>(KEY_URI)
+        } else {
+            load(Uri.parse(key), addToRecents = false, fromRecents = false)
+        }
+    }
+
+    /** Closes a tab; closing the one being read shows the tab next to it, or the home screen after the last. */
+    fun closeTab(tab: ReaderDocument) {
+        if (tab.identity != document?.identity) {
+            tabs = tabs.filterNot { it.identity == tab.identity }
+            return
+        }
+        close()
+    }
+
+    /**
+     * Back to the home screen, or from a file of a folder to the folder's
+     * file list. With tabs, the file's tab closes and the tab next to it
+     * shows, until the last.
+     */
     fun close() {
+        val current = document
+        val next = current?.let { Tabs.after(tabs, it) }
+        tabs = current?.let { closing -> tabs.filterNot { it.identity == closing.identity } } ?: tabs
+        if (next != null) {
+            selectTab(next)
+            return
+        }
+        tabs = emptyList()
         loadJob?.cancel()
         isLoading = false
         document = null
@@ -358,7 +415,10 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
             val reloaded = withContext(Dispatchers.Default) {
                 ReaderDocument.from(key, current.title, file.text, path = current.path)
             }
-            if (document === current) document = reloaded
+            if (document === current) {
+                tabs = tabs.map { if (it === current) reloaded else it }
+                document = reloaded
+            }
         }
     }
 
@@ -387,6 +447,7 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
                 val parsed = withContext(Dispatchers.Default) {
                     ReaderDocument.from(key, name, file.text, saved, path = path, fragment = fragment, block = block)
                 }
+                if (inFolder == null) tabs = Tabs.opened(tabs, document, parsed, tabsEnabled)
                 document = parsed
                 savedState[KEY_URI] = key
                 if (inFolder != null) {
@@ -433,6 +494,7 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         folderJob?.cancel()
         setFromOtherApp(false)
         clearSearch()
+        tabs = emptyList()
         document = null
         folder = null
         folderFile = null
@@ -512,7 +574,9 @@ class ReaderViewModel(application: Application, private val savedState: SavedSta
         loadJob = viewModelScope.launch {
             try {
                 val title = request.title ?: sharedText
-                document = withContext(Dispatchers.Default) { ReaderDocument.from(null, title, request.text) }
+                val shared = withContext(Dispatchers.Default) { ReaderDocument.from(null, title, request.text) }
+                tabs = Tabs.opened(tabs, document, shared, tabsEnabled)
+                document = shared
                 savedState.remove<String>(KEY_URI)
             } catch (e: CancellationException) {
                 throw e

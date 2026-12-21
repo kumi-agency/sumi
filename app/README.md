@@ -257,7 +257,7 @@ What it does today:
   when Increase Contrast is on; text sizes follow Dynamic Type.
 - Remembers where you were in each file, and reads the file again when
   you come back to the app, keeping the place.
-- Several windows on iPad, each with its own file.
+- Several windows on iPad, each with its own file, with SumiApp Pro.
 - Files are read up to 16 MB, as UTF-8, UTF-16 with a byte order mark, or
   Windows-1252 when they are not valid UTF-8, like the other apps.
 
@@ -375,6 +375,30 @@ Without Pro the menu items show what Pro adds instead. CI checks the HTML
 in Rust, through the C and Kotlin bindings and in the apps, makes PDFs on
 macOS and the iOS simulator and reads their text back, and the iOS and
 Android tests export from the reader's menu.
+
+### Tabs and windows
+
+Without Pro the app keeps one window; with Pro, as many as you like.
+
+- **Mac:** document and folder windows (`ContentWindows`). Without Pro a
+  new window takes the place of the one before, and a bar in it says so
+  and offers Pro. With Pro the system's tabs are on
+  (`NSWindow.allowsAutomaticWindowTabbing`): Window > Merge All Windows,
+  the tab bar, and documents opening in tabs when System Settings >
+  Desktop & Dock asks for tabs.
+- **iPad:** windows (`SceneWindows`). Without Pro, a window that opens
+  closes the app's other windows on screen and says why.
+- **Android:** with Pro, a file opened while another is shown gets a tab
+  of its own, in a row under the top bar; a file that has a tab goes back
+  to it, Back or the tab's close button closes a tab, and opening a folder
+  closes the tabs. Open in new window in the reader's menu opens the file
+  in another window of the app, beside this one in split screen or as a
+  window of its own on a tablet or in desktop windowing.
+
+CI checks on the Mac that, without Pro, opening a folder and a file keeps
+one window, and with Pro opens more (`check-open-folder.sh`). The Android
+tests open files in tabs, close them, and open a new window, with Pro and
+without. iPad windows are not tested: the simulator in CI opens one.
 
 ### Your own themes
 

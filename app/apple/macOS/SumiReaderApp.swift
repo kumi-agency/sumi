@@ -59,9 +59,9 @@ struct SumiReaderApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
-        // One window per file for now; tabs are listed as a Pro feature in
-        // the product plan and come later.
+        // Tabs and more than one window come with SumiApp Pro.
         NSWindow.allowsAutomaticWindowTabbing = false
+        ContentWindows.shared.follow(ProStore.shared)
         ReaderSettings.shared.applyAppearance()
         ReaderSettings.shared.follow(themes: ThemeLibrary.shared, pro: ProStore.shared)
     }

@@ -6,12 +6,15 @@ struct FolderWindow: View {
     let value: FolderWindowValue?
 
     var body: some View {
-        if let value {
-            FolderView(value: value)
-                .id(value)
-        } else {
-            NoFolderView()
+        Group {
+            if let value {
+                FolderView(value: value)
+                    .id(value)
+            } else {
+                NoFolderView()
+            }
         }
+        .contentWindow()
     }
 }
 

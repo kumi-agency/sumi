@@ -128,4 +128,6 @@
     <string name="themes_read_failed">SumiApp couldn’t read the file.</string>
     <string name="themes_not_a_theme">The file is not a SumiApp theme.</string>
     <string name="themes_newer_version">The theme was made with a newer version of SumiApp. Update SumiApp to use it.</string>
+    <string name="open_new_window">Open in new window</string>
+    <string name="tab_close">Close %1$s</string>
 </resources>
