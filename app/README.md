@@ -356,7 +356,7 @@ iOS UI tests and in the Android tests, with Pro and without.
 ### Export to HTML and PDF
 
 - **HTML:** File > Export as HTML… (Shift-Command-E) on the Mac, the
-  Export menu of the reader on iPhone and iPad, and Export as HTML… in the
+  More menu of the reader on iPhone and iPad, and Export as HTML… in the
   reader's menu on Android save the document as one HTML page made by
   Sumi in Rust ([`sumi-html`](../crates/sumi-html)): the same Markdown
   reading as the reader, headings with GitHub-style anchors so that
@@ -375,6 +375,29 @@ Without Pro the menu items show what Pro adds instead. CI checks the HTML
 in Rust, through the C and Kotlin bindings and in the apps, makes PDFs on
 macOS and the iOS simulator and reads their text back, and the iOS and
 Android tests export from the reader's menu.
+
+### Your own themes
+
+A theme sets the font (the system's, serif, rounded or monospaced), the
+line spacing, how many characters a line may hold, and the colors of text,
+page, links and code, with colors of its own for dark mode or SumiApp's
+dark colors. Themes are in Settings > Themes on the Mac, Themes… in the
+reader's More menu on iPhone and iPad, and Themes… in the reader's menu on
+Android: pick the one documents use, make a new one from a sepia starting
+point, change, duplicate or delete one, or share one as a `.sumitheme`
+file. The file is a small JSON file (`format` `sumi-theme`, `version` 1)
+that every platform reads the same way, so a theme made on a Mac works on
+Android; a file written by hand works too, with values out of range brought
+into range.
+
+A line length makes the side margins of a wide window grow (`readableWidth`
+of the AppKit and UIKit document views), so the scroller stays at the edge.
+With Increase Contrast on, documents keep the theme's font and spacing but
+use the high contrast colors. Without Pro the themes stay saved, documents
+use SumiApp's own look, and the themes screen says what Pro adds. CI tests
+reading theme files on both platforms, how a theme turns into the
+document's look, and making and choosing a theme in the iOS UI tests and
+the Android tests.
 
 ### Building with Pro unlocked
 

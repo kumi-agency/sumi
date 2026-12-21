@@ -98,7 +98,7 @@ struct RootView: View {
         if environment["SUMI_UITEST_RESET"] != nil {
             library.clear()
             library.clearFolders()
-            for key in ["ReadingPositions", "OutlineShown", "FolderSelections"] {
+            for key in ["ReadingPositions", "OutlineShown", "FolderSelections", "CustomThemes", "SelectedTheme"] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }

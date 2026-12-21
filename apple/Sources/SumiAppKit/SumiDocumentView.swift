@@ -73,6 +73,29 @@ public final class SumiDocumentView: NSView {
         didSet { heights.removeAll(); tableView.reloadData() }
     }
 
+    /// The widest that text may run, in points. In a wider view the side
+    /// margins grow, so lines stay short enough to read with ease while the
+    /// scroller stays at the edge. `nil` lets text fill the width.
+    public var readableWidth: CGFloat? {
+        didSet {
+            guard readableWidth != oldValue else { return }
+            heights.removeAll()
+            tableView.reloadData()
+        }
+    }
+
+    /// ``contentInset``, with side margins wide enough for
+    /// ``readableWidth`` in a view `width` points wide.
+    public func inset(forWidth width: CGFloat) -> NSEdgeInsets {
+        var inset = contentInset
+        if let readableWidth {
+            let side = (width - readableWidth) / 2
+            inset.left = max(inset.left, side)
+            inset.right = max(inset.right, side)
+        }
+        return inset
+    }
+
     public let scrollView = NSScrollView()
     public let tableView = NSTableView()
 
@@ -204,6 +227,16 @@ public final class SumiDocumentView: NSView {
             lastWidth = width
             if !items.isEmpty {
                 tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<items.count))
+                // With a readable width the margins change with the width,
+                // so the rows on screen are laid out again.
+                if readableWidth != nil {
+                    let visible = tableView.rows(in: tableView.visibleRect)
+                    if visible.length > 0 {
+                        tableView.reloadData(
+                            forRowIndexes: IndexSet(integersIn: visible.location..<(visible.location + visible.length)),
+                            columnIndexes: IndexSet(integer: 0))
+                    }
+                }
             }
         }
     }
@@ -311,7 +344,7 @@ public final class SumiDocumentView: NSView {
         if let cached = heights[item.id], abs(cached.width - width) < 0.5 {
             return cached.height
         }
-        let layout = SumiRowLayout(item: item, theme: theme, inset: contentInset, width: width)
+        let layout = SumiRowLayout(item: item, theme: theme, inset: inset(forWidth: width), width: width)
         let height: CGFloat
         switch item.kind {
         case .rule:
@@ -367,7 +400,7 @@ extension SumiDocumentView: NSTableViewDataSource, NSTableViewDelegate {
             }
         }()
         view.document = self
-        view.configure(item, theme: theme, inset: contentInset)
+        view.configure(item, theme: theme, inset: inset(forWidth: rowWidth))
         return view
     }
 

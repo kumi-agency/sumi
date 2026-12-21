@@ -36,6 +36,25 @@ final class SumiUIKitTests: XCTestCase {
         XCTAssertEqual(view.collectionView.numberOfItems(inSection: 0), 2)
     }
 
+    func testReadableWidthMakesLinesShorter() throws {
+        let view = makeView()
+        view.setMarkdown(String(repeating: "word ", count: 200))
+        view.layoutIfNeeded()
+        let cell = { try XCTUnwrap(view.collectionView.cellForItem(at: IndexPath(item: 0, section: 0))) }
+        let full = try cell().frame
+
+        view.readableWidth = 200
+        view.layoutIfNeeded()
+        let short = try cell().frame
+        XCTAssertEqual(short.width, 200, accuracy: 0.5)
+        XCTAssertEqual(short.midX, view.bounds.midX, accuracy: 0.5)
+        XCTAssertGreaterThan(short.height, full.height)
+
+        view.readableWidth = nil
+        view.layoutIfNeeded()
+        XCTAssertEqual(try cell().frame.width, full.width, accuracy: 0.5)
+    }
+
     func testScrollToBlockPutsItAtTheTop() {
         let view = makeView()
         view.setMarkdown(sections)

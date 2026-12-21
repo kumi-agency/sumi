@@ -1,5 +1,7 @@
 import AppKit
+import Combine
 import SumiCore
+import SumiReaderKit
 
 /// How documents look, shared by every window and kept in user defaults.
 final class ReaderSettings: ObservableObject {
@@ -50,9 +52,24 @@ final class ReaderSettings: ObservableObject {
         }
     }
 
+    /// The user's own theme in use (SumiApp Pro), or `nil`.
+    @Published private(set) var customTheme: CustomTheme? = nil {
+        didSet {
+            guard customTheme != oldValue else { return }
+            updateTheme()
+        }
+    }
+
     /// The theme for the current settings. Built once per change, so that
     /// views can compare it cheaply.
     @Published private(set) var theme: SumiTheme = .default
+    /// The page behind documents: the custom theme's, or `nil` for the
+    /// system's.
+    @Published private(set) var background: NSColor? = nil
+    /// The widest that lines of text may run, in points, or `nil`.
+    @Published private(set) var readableWidth: CGFloat? = nil
+
+    private var themeSubscription: AnyCancellable?
 
     private let defaults: UserDefaults
 
@@ -69,6 +86,19 @@ final class ReaderSettings: ObservableObject {
         let size = defaults.double(forKey: Keys.textSize)
         textSize = size == 0 ? Self.defaultTextSize : min(max(size, Self.textSizes.lowerBound), Self.textSizes.upperBound)
         updateTheme()
+    }
+
+    /// Uses the theme chosen in `themes` while Pro is unlocked.
+    @MainActor
+    func follow(themes: ThemeLibrary, pro: ProStore) {
+        // Published values arrive before the properties change, so the
+        // theme comes from the values themselves.
+        themeSubscription = themes.$selectedID
+            .combineLatest(themes.$themes, pro.$status)
+            .map { id, list, status in status.isUnlocked ? list.first { $0.id == id } : nil }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] theme in self?.customTheme = theme }
     }
 
     func increaseTextSize() { textSize += 1 }
@@ -89,6 +119,8 @@ final class ReaderSettings: ObservableObject {
     }
 
     private func updateTheme() {
-        theme = ReaderTheme.make(highContrast: highContrast, textSize: textSize)
+        theme = ReaderTheme.make(highContrast: highContrast, textSize: textSize, custom: customTheme)
+        background = ReaderTheme.background(customTheme, highContrast: highContrast)
+        readableWidth = ReaderTheme.readableWidth(customTheme, textSize: textSize)
     }
 }

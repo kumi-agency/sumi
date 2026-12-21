@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the product plan and come later.
         NSWindow.allowsAutomaticWindowTabbing = false
         ReaderSettings.shared.applyAppearance()
+        ReaderSettings.shared.follow(themes: ThemeLibrary.shared, pro: ProStore.shared)
     }
 
     /// Files and folders from Finder, the Dock or `open`. With this method

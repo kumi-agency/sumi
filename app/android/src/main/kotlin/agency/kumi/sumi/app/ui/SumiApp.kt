@@ -32,14 +32,28 @@ val pickerTypes = arrayOf("text/*", "application/octet-stream")
 @Composable
 fun SumiApp(viewModel: ReaderViewModel, pro: ProStore) {
     AppTheme {
+        val context = LocalContext.current
+        val themes = remember(context) { ThemeLibrary.get(context) }
         var showsPro by rememberSaveable { mutableStateOf(false) }
+        var showsThemes by rememberSaveable { mutableStateOf(false) }
         if (showsPro) {
             BackHandler { showsPro = false }
             ProScreen(pro, onBack = { showsPro = false })
             return@AppTheme
         }
+        // SumiApp Pro: the user's own themes, from the reader's menu. Pro
+        // opens over them and goes back to them.
+        if (showsThemes) {
+            BackHandler { showsThemes = false }
+            ThemesScreen(
+                library = themes,
+                proUnlocked = pro.isUnlocked,
+                onShowPro = { showsPro = true },
+                onBack = { showsThemes = false },
+            )
+            return@AppTheme
+        }
 
-        val context = LocalContext.current
         val snackbarHostState = remember { SnackbarHostState() }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) viewModel.openPicked(uri)
@@ -84,7 +98,11 @@ fun SumiApp(viewModel: ReaderViewModel, pro: ProStore) {
 
         val document = viewModel.document
         val folder = viewModel.folder
-        CompositionLocalProvider(LocalDocumentExport provides export) {
+        CompositionLocalProvider(
+            LocalDocumentExport provides export,
+            LocalOpenThemes provides { showsThemes = true },
+            LocalCustomTheme provides themes.active(pro.isUnlocked),
+        ) {
             when {
                 folder != null -> FolderScreen(
                     folder = folder,

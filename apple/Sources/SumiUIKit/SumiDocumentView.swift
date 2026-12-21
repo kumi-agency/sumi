@@ -45,6 +45,16 @@ public final class SumiDocumentView: UIView {
         didSet { applyTheme() }
     }
 
+    /// The widest that text may run, in points. On a wider screen the side
+    /// margins grow, so lines stay short enough to read with ease. `nil`
+    /// lets text fill the width.
+    public var readableWidth: CGFloat? {
+        didSet {
+            guard readableWidth != oldValue else { return }
+            collectionView?.collectionViewLayout.invalidateLayout()
+        }
+    }
+
     /// Whether fonts and spacing follow the reader's Dynamic Type size, as
     /// set in Settings or by SwiftUI's `dynamicTypeSize`. On by default.
     public var adjustsFontForContentSizeCategory = true {
@@ -263,7 +273,7 @@ public final class SumiDocumentView: UIView {
     }
 
     private func setUp() {
-        let layout = UICollectionViewCompositionalLayout { _, environment in
+        let layout = UICollectionViewCompositionalLayout { [weak self] _, environment in
             let size = NSCollectionLayoutSize(
                 widthDimension: .fractionalWidth(1),
                 heightDimension: .estimated(44)
@@ -271,7 +281,11 @@ public final class SumiDocumentView: UIView {
             let item = NSCollectionLayoutItem(layoutSize: size)
             let group = NSCollectionLayoutGroup.vertical(layoutSize: size, subitems: [item])
             let section = NSCollectionLayoutSection(group: group)
-            let inset = environment.container.effectiveContentSize.width > 600 ? 24.0 : 16.0
+            let width = environment.container.effectiveContentSize.width
+            var inset: CGFloat = width > 600 ? 24 : 16
+            if let readableWidth = self?.readableWidth {
+                inset = max(inset, (width - readableWidth) / 2)
+            }
             section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: inset, bottom: 12, trailing: inset)
             return section
         }

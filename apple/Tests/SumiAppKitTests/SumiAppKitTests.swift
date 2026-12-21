@@ -63,6 +63,26 @@ final class SumiAppKitTests: XCTestCase {
         XCTAssertGreaterThan(narrow, wide)
     }
 
+    func testReadableWidthWidensTheMarginsOfAWideView() {
+        let view = makeView()
+        view.setMarkdown(String(repeating: "word ", count: 200))
+        view.layoutSubtreeIfNeeded()
+        let full = view.tableView.rect(ofRow: 0).height
+
+        view.readableWidth = 240
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.inset(forWidth: 480).left, 120)
+        XCTAssertEqual(view.inset(forWidth: 480).right, 120)
+        XCTAssertGreaterThan(view.tableView.rect(ofRow: 0).height, full, "shorter lines make a taller paragraph")
+
+        // A narrow view keeps its own margins.
+        XCTAssertEqual(view.inset(forWidth: 200).left, view.contentInset.left)
+
+        view.readableWidth = nil
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.tableView.rect(ofRow: 0).height, full)
+    }
+
     func testCodeCopyCallback() {
         let view = makeView()
         var copied: (String, String?)?

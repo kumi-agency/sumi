@@ -24,6 +24,7 @@ struct DocumentColumn: View {
             MarkdownView(
                 blocks: model.blocks,
                 theme: settings.theme,
+                readableWidth: settings.readableWidth,
                 documentURL: model.fileURL,
                 accessGeneration: model.accessGeneration,
                 access: library.access,
@@ -32,6 +33,7 @@ struct DocumentColumn: View {
                 onTopBlockChange: { model.topBlockChanged($0) },
                 onResourceDenied: { model.resourceDenied($0) }
             )
+            .background(settings.background.map { Color(nsColor: $0) })
         }
         .frame(minWidth: 360, minHeight: 240)
         // File > Export acts on this document.

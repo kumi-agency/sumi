@@ -17,6 +17,8 @@ final class DocumentFinder {
 struct DocumentView: UIViewRepresentable {
     var blocks: [Block]
     var theme: SumiTheme
+    /// The widest that lines may run, in points, or `nil`.
+    var readableWidth: CGFloat? = nil
     var documentURL: URL?
     var access: FolderAccess
     var scrollRequest: ScrollRequest?
@@ -51,6 +53,7 @@ struct DocumentView: UIViewRepresentable {
         coordinator.onResourceDenied = onResourceDenied
         view.onLinkTap = onLinkTap
         if view.theme != theme { view.theme = theme }
+        view.readableWidth = readableWidth
         if coordinator.loaderURL != documentURL || view.imageLoader == nil {
             coordinator.loaderURL = documentURL
             // Setting a loader forgets the images loaded before.
