@@ -104,6 +104,26 @@ pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_setTaskChecked(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_renderHtml(
+    env: JNIEnv,
+    _class: JClass,
+    markdown: JByteArray,
+    title: JByteArray,
+    css: JByteArray,
+) -> jbyteArray {
+    let (Some(markdown), Some(title), Some(css)) = (
+        string(&env, &markdown),
+        string(&env, &title),
+        string(&env, &css),
+    ) else {
+        return ptr::null_mut();
+    };
+    respond(&env, || {
+        Ok(flat::encode(&crate::render_html(markdown, title, css)))
+    })
+}
+
+#[no_mangle]
 pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_highlightCode(
     env: JNIEnv,
     _class: JClass,

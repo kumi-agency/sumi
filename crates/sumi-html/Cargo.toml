@@ -1,0 +1,22 @@
+[package]
+name = "sumi-html"
+description = "HTML export for Sumi: a Markdown document as one HTML page, with heading anchors, highlighted code and a light and dark style."
+readme = "../../README.md"
+keywords = ["markdown", "html", "export", "commonmark", "gfm"]
+categories = ["text-processing"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+pulldown-cmark = { workspace = true, features = ["html"] }
+sumi-highlight = { workspace = true }
+
+[dev-dependencies]
+sumi-highlight = { workspace = true, features = ["all"] }
