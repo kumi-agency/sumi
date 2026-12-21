@@ -114,6 +114,10 @@ struct ReaderContent: View {
     @State private var outlinePresented = false
     @State private var notice: String?
     @State private var finder = DocumentFinder()
+    @ObservedObject private var pro = ProStore.shared
+    @State private var showsPro = false
+    @State private var exported: (file: ExportedFile, format: ExportFormat)?
+    @State private var exportError: String?
 
     init(
         model: ReaderModel,
@@ -153,6 +157,22 @@ struct ReaderContent: View {
             .ignoresSafeArea(.container, edges: .bottom)
         }
         .toolbar {
+            // SumiApp Pro: export to HTML or PDF.
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    ForEach(ExportFormat.allCases) { format in
+                        Button {
+                            export(format)
+                        } label: {
+                            Label(format.menuTitle, systemImage: format.systemImage)
+                        }
+                        .accessibilityIdentifier("export-\(format.rawValue)")
+                    }
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
+                .accessibilityIdentifier("export")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     finder.present()
@@ -190,6 +210,34 @@ struct ReaderContent: View {
         .onChange(of: wide) { isWide in
             if isWide { outlinePresented = false }
         }
+        .fileExporter(
+            isPresented: Binding(get: { exported != nil }, set: { if !$0 { exported = nil } }),
+            document: exported?.file,
+            contentType: exported?.format.contentType ?? .html,
+            defaultFilename: model.title
+        ) { result in
+            if case .failure(let error) = result { exportError = error.localizedDescription }
+        }
+        .alert(
+            "Can’t Export",
+            isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } }),
+            presenting: exportError
+        ) { _ in
+            Button("OK") {}
+        } message: { message in
+            Text(message)
+        }
+        .sheet(isPresented: $showsPro) {
+            NavigationStack {
+                ProView(store: pro)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showsPro = false }
+                                .accessibilityIdentifier("proDone")
+                        }
+                    }
+            }
+        }
         .onChange(of: scenePhase) { phase in
             // The file may have changed in another app meanwhile.
             if phase == .active { model.reloadSoon() }
@@ -204,6 +252,20 @@ struct ReaderContent: View {
             Text(text)
         }
         .onAppear { model.restorePosition() }
+    }
+
+    /// Makes the file and asks where to save it; without Pro, shows what
+    /// Pro adds instead.
+    private func export(_ format: ExportFormat) {
+        guard pro.isUnlocked else {
+            showsPro = true
+            return
+        }
+        do {
+            exported = (ExportedFile(data: try format.data(markdown: model.markdown, title: model.title)), format)
+        } catch {
+            exportError = error.localizedDescription
+        }
     }
 
     private func openLink(_ url: URL) {

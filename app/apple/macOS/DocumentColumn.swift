@@ -34,6 +34,8 @@ struct DocumentColumn: View {
             )
         }
         .frame(minWidth: 360, minHeight: 240)
+        // File > Export acts on this document.
+        .focusedSceneValue(\.readerDocument, model)
         .onAppear { model.restorePosition() }
     }
 
