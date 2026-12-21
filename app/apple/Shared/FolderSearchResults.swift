@@ -84,6 +84,8 @@ struct FolderSearchResults: View {
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Keeps the button's own identifier.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("searchLocked")
     }
 }
