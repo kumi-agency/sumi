@@ -300,12 +300,11 @@ purchase itself.
 The tests buy Pro in the local test store inside the app, where
 StoreKitTest works: the price loads, Buy unlocks Pro, a refund locks it
 again and an earlier purchase is found
-([`ProStoreTests.swift`](apple/iOSTests/ProStoreTests.swift)). They run
-from Xcode; on the iOS 26.5 simulator that CI has, `xcodebuild test`
-does not hand the test store to StoreKit (Apple's FB22237318, fixed for
-the iOS 26.6 simulator), so there they are skipped on exactly that error
-and fail on any other. UI tests
-check the Pro sheet, locked and unlocked; debug builds take
+([`ProStoreTests.swift`](apple/iOSTests/ProStoreTests.swift)). The iOS
+26.5 simulator that CI has does not hand the test store to StoreKit
+(Apple's FB22237318), so these tests are skipped on exactly that error and
+fail on any other; they run where the simulator works. UI tests check the
+Pro sheet, locked and unlocked; debug builds take
 `SUMI_UITEST_PRO=unlocked` from them, since they run in a process of their
 own. The rules that decide whether Pro is unlocked are tested in
 `SumiReaderKit`.
