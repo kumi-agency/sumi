@@ -74,14 +74,32 @@ final class SumiAppUITests: XCTestCase {
             if list.exists { list.swipeUp(velocity: .slow) }
         }
         XCTAssertTrue(row.waitForExistence(timeout: 5), "\(title) is in the outline:\n\(app.debugDescription)")
+        // A tap on a list that still glides after a swipe only stops it, so
+        // wait until the row stands still.
+        waitUntilStill(row)
         return row
+    }
+
+    /// Waits until `element` stays in the same place for a moment.
+    private func waitUntilStill(_ element: XCUIElement, timeout: TimeInterval = 5) {
+        var last = element.frame
+        _ = waitUntil(timeout: timeout) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            let now = element.frame
+            defer { last = now }
+            return now == last
+        }
     }
 
     /// Goes to a heading from the outline.
     private func choose(_ title: String, in app: XCUIApplication) {
         let row = outlineRow(title, in: app)
         row.tap()
-        if !isPad {
+        if isPad {
+            // The outline stays beside the document; the row turns current
+            // once the document is there.
+            if !waitUntil(timeout: 5, { row.isSelected }), row.isHittable { row.tap() }
+        } else {
             // Choosing a heading closes the outline. A tap while the sheet
             // still grows can miss the row; tap once more.
             if !row.waitForNonExistence(timeout: 5), row.isHittable { row.tap() }
