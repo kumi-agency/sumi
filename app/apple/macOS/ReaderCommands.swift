@@ -26,8 +26,25 @@ struct ReaderCommands: Commands {
     }
 }
 
-/// The Settings window.
+/// The Settings window: how documents look, and the user's own themes
+/// (SumiApp Pro).
 struct SettingsView: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        TabView {
+            GeneralSettings()
+                .tabItem { Label("General", systemImage: "gearshape") }
+            ThemesView(library: .shared, pro: .shared) {
+                openWindow(id: ProCommands.windowID)
+            }
+            .frame(width: 480, height: 420)
+            .tabItem { Label("Themes", systemImage: "paintpalette") }
+        }
+    }
+}
+
+private struct GeneralSettings: View {
     @EnvironmentObject private var settings: ReaderSettings
 
     var body: some View {

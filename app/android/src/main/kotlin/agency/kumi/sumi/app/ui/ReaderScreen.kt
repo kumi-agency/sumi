@@ -11,13 +11,13 @@ import agency.kumi.sumi.app.reader.ReaderDocument
 import agency.kumi.sumi.compose.SumiDocument
 import agency.kumi.sumi.compose.SumiFindHighlights
 import agency.kumi.sumi.compose.SumiFindResult
-import agency.kumi.sumi.compose.defaultSumiTheme
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -227,6 +227,7 @@ fun ReaderScreen(
                         onOpenFolder = onOpenFolder,
                         onExportHtml = export?.let { { it.exportHtml(document) } },
                         onPrint = export?.let { { it.print(document) } },
+                        onThemes = LocalOpenThemes.current,
                     )
                 }
             },
@@ -292,6 +293,7 @@ private fun ReaderTopBar(
     onOpenFolder: () -> Unit,
     onExportHtml: (() -> Unit)?,
     onPrint: (() -> Unit)?,
+    onThemes: (() -> Unit)?,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     TopAppBar(
@@ -349,6 +351,15 @@ private fun ReaderTopBar(
                             },
                         )
                     }
+                    if (onThemes != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.themes_menu)) },
+                            onClick = {
+                                menuOpen = false
+                                onThemes()
+                            },
+                        )
+                    }
                 }
             }
         },
@@ -366,12 +377,19 @@ private fun DocumentBody(
     localImages: LocalImages?,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+    // SumiApp Pro: the user's own theme, if one is in use.
+    val custom = LocalCustomTheme.current
+    val theme = readerTheme(custom)
+    val page = readerBackground(custom)
+    Box(
+        modifier.fillMaxHeight().then(if (page != null) Modifier.background(page) else Modifier),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         SumiDocument(
             blocks = document.blocks,
-            // A comfortable line length on tablets.
-            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("document"),
-            theme = defaultSumiTheme(),
+            // A comfortable line length on tablets, or the theme's.
+            modifier = Modifier.widthIn(max = readerMaxWidth(custom, theme)).fillMaxSize().testTag("document"),
+            theme = theme,
             state = listState,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top + 12.dp, bottom = bottom + 32.dp),
             onLinkTap = onLinkTap,

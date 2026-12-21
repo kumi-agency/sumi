@@ -115,7 +115,9 @@ struct ReaderContent: View {
     @State private var notice: String?
     @State private var finder = DocumentFinder()
     @ObservedObject private var pro = ProStore.shared
+    @ObservedObject private var themes = ThemeLibrary.shared
     @State private var showsPro = false
+    @State private var showsThemes = false
     @State private var exported: (file: ExportedFile, format: ExportFormat)?
     @State private var exportError: String?
 
@@ -143,7 +145,8 @@ struct ReaderContent: View {
             }
             DocumentView(
                 blocks: model.blocks,
-                theme: ReaderTheme.make(highContrast: contrast == .increased, textSize: ReaderTheme.defaultTextSize),
+                theme: ReaderTheme.make(highContrast: highContrast, textSize: ReaderTheme.defaultTextSize, custom: customTheme),
+                readableWidth: ReaderTheme.readableWidth(customTheme, textSize: ReaderTheme.defaultTextSize),
                 documentURL: model.fileURL,
                 access: library.access,
                 scrollRequest: model.scrollRequest,
@@ -155,9 +158,14 @@ struct ReaderContent: View {
             // Under the home indicator, but above the keyboard and the find
             // navigator, so that a match is never hidden by them.
             .ignoresSafeArea(.container, edges: .bottom)
+            .background {
+                if let page = ReaderTheme.background(customTheme, highContrast: highContrast) {
+                    Color(uiColor: page).ignoresSafeArea()
+                }
+            }
         }
         .toolbar {
-            // SumiApp Pro: export to HTML or PDF.
+            // SumiApp Pro: export to HTML or PDF, and the user's own themes.
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     ForEach(ExportFormat.allCases) { format in
@@ -168,10 +176,17 @@ struct ReaderContent: View {
                         }
                         .accessibilityIdentifier("export-\(format.rawValue)")
                     }
+                    Divider()
+                    Button {
+                        showsThemes = true
+                    } label: {
+                        Label("Themes…", systemImage: "paintpalette")
+                    }
+                    .accessibilityIdentifier("themes-open")
                 } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
+                    Label("More", systemImage: "ellipsis.circle")
                 }
-                .accessibilityIdentifier("export")
+                .accessibilityIdentifier("more")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -227,6 +242,23 @@ struct ReaderContent: View {
         } message: { message in
             Text(message)
         }
+        .sheet(isPresented: $showsThemes) {
+            NavigationStack {
+                ThemesView(library: themes, pro: pro) {
+                    showsThemes = false
+                    // One sheet at a time: Pro opens once Themes has gone.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showsPro = true }
+                }
+                .navigationTitle("Themes")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { showsThemes = false }
+                            .accessibilityIdentifier("themesDone")
+                    }
+                }
+            }
+        }
         .sheet(isPresented: $showsPro) {
             NavigationStack {
                 ProView(store: pro)
@@ -253,6 +285,11 @@ struct ReaderContent: View {
         }
         .onAppear { model.restorePosition() }
     }
+
+    private var highContrast: Bool { contrast == .increased }
+
+    /// The user's theme in use, with Pro.
+    private var customTheme: CustomTheme? { themes.active(proUnlocked: pro.isUnlocked) }
 
     /// Makes the file and asks where to save it; without Pro, shows what
     /// Pro adds instead.

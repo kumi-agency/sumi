@@ -8,6 +8,8 @@ import SwiftUI
 struct MarkdownView: NSViewRepresentable {
     var blocks: [Block]
     var theme: SumiTheme
+    /// The widest that lines may run, in points, or `nil`.
+    var readableWidth: CGFloat? = nil
     var documentURL: URL?
     /// A new value loads the images again, after the app got access to more
     /// files.
@@ -41,6 +43,7 @@ struct MarkdownView: NSViewRepresentable {
         coordinator.onResourceDenied = onResourceDenied
         view.onLinkTap = onLinkTap
         view.theme = theme
+        view.readableWidth = readableWidth
         let loaderKey = Coordinator.LoaderKey(documentURL: documentURL, generation: accessGeneration)
         if coordinator.loaderKey != loaderKey {
             coordinator.loaderKey = loaderKey

@@ -20,8 +20,8 @@ final class ExportUITests: XCTestCase {
     }
 
     private func chooseExport(_ format: String, in app: XCUIApplication) {
-        let menu = app.buttons["export"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 10), "the reader has an Export menu")
+        let menu = app.buttons["more"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "the reader has a menu with Export")
         menu.tap()
         let item = app.buttons["export-\(format)"]
         XCTAssertTrue(item.waitForExistence(timeout: 10), "the menu offers \(format):\n\(app.debugDescription)")
