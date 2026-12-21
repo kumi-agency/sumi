@@ -10,11 +10,19 @@ struct FolderScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @StateObject private var folder: FolderModel
+    @StateObject private var search: FolderSearchModel
+    @ObservedObject private var pro = ProStore.shared
     @State private var opened = false
     @State private var showingFile = false
+    @State private var showsPro = false
 
     init(route: FolderRoute) {
-        _folder = StateObject(wrappedValue: FolderModel(path: route.path, access: FileLibrary.shared.access))
+        let folder = FolderModel(path: route.path, access: FileLibrary.shared.access)
+        _folder = StateObject(wrappedValue: folder)
+        _search = StateObject(wrappedValue: FolderSearchModel(
+            root: URL(fileURLWithPath: route.path, isDirectory: true),
+            files: { [weak folder] in folder?.listing.files ?? [] }
+        ))
     }
 
     private var wide: Bool { sizeClass == .regular }
@@ -26,7 +34,7 @@ struct FolderScreen: View {
             } else if wide {
                 GeometryReader { geometry in
                     HStack(spacing: 0) {
-                        FolderFileList(folder: folder, marksSelection: true) { folder.select($0) }
+                        list(marksSelection: true)
                             .frame(width: 300)
                         Divider()
                             .ignoresSafeArea(.container, edges: .bottom)
@@ -35,10 +43,26 @@ struct FolderScreen: View {
                     }
                 }
             } else {
-                FolderFileList(folder: folder, marksSelection: false) { url in
-                    folder.select(url)
-                    showingFile = true
-                }
+                list(marksSelection: false)
+            }
+        }
+        // SumiApp Pro: search every file of the folder.
+        .searchable(text: $search.query, prompt: "Search in Folder")
+        .onChange(of: folder.listing) { _ in
+            if search.isActive { search.refresh() }
+        }
+        .onChange(of: pro.isUnlocked) { _ in
+            if search.isActive { search.refresh() }
+        }
+        .sheet(isPresented: $showsPro) {
+            NavigationStack {
+                ProView(store: pro)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showsPro = false }
+                                .accessibilityIdentifier("proDone")
+                        }
+                    }
             }
         }
         .navigationTitle(wide ? (folder.selection?.lastPathComponent ?? folder.name) : folder.name)
@@ -68,6 +92,27 @@ struct FolderScreen: View {
         .onChange(of: scenePhase) { phase in
             // Files may have been added, renamed or deleted meanwhile.
             if phase == .active, folder.state == .ready { folder.rescan() }
+        }
+    }
+
+    /// The folder's files, or the search results while a search is typed.
+    @ViewBuilder
+    private func list(marksSelection: Bool) -> some View {
+        if folder.state != .unavailable, search.isActive {
+            FolderSearchResults(
+                search: search,
+                pro: pro,
+                open: { url, block in
+                    folder.select(url, block: block)
+                    if !wide { showingFile = true }
+                },
+                showPro: { showsPro = true }
+            )
+        } else {
+            FolderFileList(folder: folder, marksSelection: marksSelection) { url in
+                folder.select(url)
+                if !wide { showingFile = true }
+            }
         }
     }
 

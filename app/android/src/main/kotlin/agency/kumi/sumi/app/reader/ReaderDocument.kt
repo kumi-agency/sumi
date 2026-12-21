@@ -35,6 +35,12 @@ class ReaderDocument private constructor(
      * `null` for a file opened on its own.
      */
     val path: String?,
+    /**
+     * Set when the document was opened at a place asked for, such as a
+     * search result: the reader scrolls to [initialRow] each time this
+     * changes, also when the file was already shown.
+     */
+    val jump: Any? = null,
 ) {
     /** Stays the same when a file is reloaded; shared text is a document of its own. */
     val identity: Any get() = key ?: this
@@ -61,7 +67,8 @@ class ReaderDocument private constructor(
         /**
          * Parses [markdown]. [savedBlock] is where the file was last read;
          * [fragment], from a link, is the heading to show first instead.
-         * [path] is where the file is in an opened folder.
+         * [path] is where the file is in an opened folder. [block], from a
+         * search result, is the block to show first.
          */
         fun from(
             key: String?,
@@ -70,6 +77,7 @@ class ReaderDocument private constructor(
             savedBlock: ULong? = null,
             path: String? = null,
             fragment: String? = null,
+            block: ULong? = null,
         ): ReaderDocument {
             val document = parseMarkdown(markdown, parseOptions)
             val items = sumiItems(document.blocks, blockImages = true)
@@ -81,9 +89,12 @@ class ReaderDocument private constructor(
             val anchorTitles = document.toc.map { it.text }
             val anchorRows = document.toc.map { rows[it.blockId] }
             val linkedRow = fragment?.let { HeadingAnchor.index(it, anchorTitles) }?.let { anchorRows[it] }
+            val ids = items.map(SumiItem::id)
+            val searchedRow = block?.let { ReadingPositions.nearest(it, ids) }?.let { rows[it] }
             val initialRow = linkedRow
+                ?: searchedRow
                 ?: savedBlock
-                    ?.let { ReadingPositions.nearest(it, items.map(SumiItem::id)) }
+                    ?.let { ReadingPositions.nearest(it, ids) }
                     ?.let { rows[it] }
                 ?: 0
             return ReaderDocument(
@@ -97,6 +108,7 @@ class ReaderDocument private constructor(
                 anchorRows = anchorRows,
                 initialRow = initialRow,
                 path = path,
+                jump = if (linkedRow != null || searchedRow != null) Any() else null,
             )
         }
     }
