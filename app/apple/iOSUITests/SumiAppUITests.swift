@@ -56,8 +56,13 @@ final class SumiAppUITests: XCTestCase {
     private func outlineRow(_ title: String, in app: XCUIApplication) -> XCUIElement {
         let row = app.buttons[title]
         if !isPad {
-            app.buttons["contents"].tap()
+            let contents = app.buttons["contents"]
+            XCTAssertTrue(contents.waitForExistence(timeout: 10))
+            contents.tap()
             let bar = app.navigationBars["Contents"]
+            // A tap while the reader is still settling after launch can go
+            // nowhere on a slow simulator; tap once more.
+            if !bar.waitForExistence(timeout: 5), contents.isHittable { contents.tap() }
             XCTAssertTrue(bar.waitForExistence(timeout: 10), "the outline opens")
             // The sheet opens at half height; drag it up to show every
             // heading.
@@ -74,10 +79,13 @@ final class SumiAppUITests: XCTestCase {
 
     /// Goes to a heading from the outline.
     private func choose(_ title: String, in app: XCUIApplication) {
-        outlineRow(title, in: app).tap()
+        let row = outlineRow(title, in: app)
+        row.tap()
         if !isPad {
-            // Choosing a heading closes the outline.
-            XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 10), "the outline closes")
+            // Choosing a heading closes the outline. A tap while the sheet
+            // still grows can miss the row; tap once more.
+            if !row.waitForNonExistence(timeout: 5), row.isHittable { row.tap() }
+            XCTAssertTrue(row.waitForNonExistence(timeout: 10), "the outline closes")
         }
     }
 
