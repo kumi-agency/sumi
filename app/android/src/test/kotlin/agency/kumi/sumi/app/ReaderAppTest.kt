@@ -13,6 +13,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -45,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.Duration
 
 /** The app as a whole: opening files and folders in its ways, the outline and recent files. */
 @RunWith(AndroidJUnit4::class)
@@ -297,6 +299,15 @@ class ReaderAppTest {
         return result!!
     }
 
+    /**
+     * Types in the folder's search field and lets the search wait out its
+     * pause after typing: Robolectric's clock only moves when told to.
+     */
+    private fun typeSearch(text: String) {
+        compose.onNodeWithTag("search-field").performTextInput(text)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
     @Test
     fun searchesTheFolderWithPro() {
         ProStore.buildUnlockedOverride = true
@@ -305,7 +316,7 @@ class ReaderAppTest {
             pickFolder(scenario)
             waitFor(scenario, "README.md")
             compose.onNodeWithTag("search-folder").performClick()
-            compose.onNodeWithTag("search-field").performTextInput("setup")
+            typeSearch("setup")
             waitForTag("search-results")
             waitFor("guide/intro.md")
             compose.onNodeWithTag("search-summary").assertTextEquals("2 matches in 1 file")
@@ -322,7 +333,7 @@ class ReaderAppTest {
             waitForTag("file-tree")
 
             compose.onNodeWithTag("search-folder").performClick()
-            compose.onNodeWithTag("search-field").performTextInput("nowhere")
+            typeSearch("nowhere")
             waitForTag("search-empty")
         }
     }
