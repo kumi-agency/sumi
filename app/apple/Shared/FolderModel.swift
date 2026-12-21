@@ -99,14 +99,23 @@ final class FolderModel: ObservableObject {
 
     /// Shows a listed file, at the heading of `fragment` if given.
     func select(_ url: URL?, fragment: String? = nil) {
+        select(url, place: fragment.map(ReaderModel.Place.anchor))
+    }
+
+    /// Shows a listed file at a block, such as a search result.
+    func select(_ url: URL?, block: UInt64) {
+        select(url, place: .block(block))
+    }
+
+    private func select(_ url: URL?, place: ReaderModel.Place?) {
         guard let url, let file = listing.file(matching: url) else { return }
         expanded.formUnion(listing.folders(containing: file))
         if file == selection {
-            if let fragment { document?.scroll(toAnchor: fragment) }
+            if let place { document?.go(to: place) }
             return
         }
         selection = file
-        load(file, fragment: fragment)
+        load(file, place: place)
     }
 
     func isExpanded(_ folder: URL) -> Bool { expanded.contains(folder) }
@@ -115,7 +124,7 @@ final class FolderModel: ObservableObject {
         if isExpanded { expanded.insert(folder) } else { expanded.remove(folder) }
     }
 
-    private func load(_ file: URL, fragment: String?) {
+    private func load(_ file: URL, place: ReaderModel.Place?) {
         let root = self.root
         loadGeneration += 1
         let generation = loadGeneration
@@ -128,7 +137,7 @@ final class FolderModel: ObservableObject {
                 switch result {
                 case .success(let text):
                     let model = ReaderModel(text: text, fileURL: file)
-                    if let fragment { model.show(anchor: fragment) }
+                    if let place { model.show(place) }
                     self.loadError = nil
                     self.document = model
                     Self.selections.setFile(file, in: root)

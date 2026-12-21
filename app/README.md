@@ -331,6 +331,24 @@ earlier purchase, a refund and Google Play being unavailable
 ([`ProStoreTest`](android/src/test/kotlin/agency/kumi/sumi/app/pro/ProStoreTest.kt),
 [`ProAppTest`](android/src/test/kotlin/agency/kumi/sumi/app/ProAppTest.kt)).
 
+### Search a whole folder
+
+In a folder, the search field (in the sidebar on the Mac, at the top of
+the folder on iPhone and iPad, and the search button on Android) finds
+words in every Markdown file of the folder, as find in a document does:
+in paragraphs, headings, lists, quotes, code blocks and table cells, one
+block or cell at a time, ignoring case (and, on Apple devices, accents).
+The results replace the file list, file by file in the list's order, each
+hit with the heading of its section and the line around the match; a hit
+opens its file there. At most 20 hits are listed per file, with a count of
+the rest, and the search stops at 2,000 matches. Each file is read and
+parsed once and kept until it changes, so typing a longer word does not
+read the folder again.
+
+Without Pro the search field is there and says what Pro adds, with a way to
+the Pro screen; find in a document stays free. CI searches a folder in the
+iOS UI tests and in the Android tests, with Pro and without.
+
 ### Building with Pro unlocked
 
 The code of Pro is open source like the rest of the app. A build from

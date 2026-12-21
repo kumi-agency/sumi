@@ -54,6 +54,7 @@ class TestDocumentsProvider : DocumentsProvider() {
             .add(Document.COLUMN_DISPLAY_NAME, if (id == ROOT) top.name else file.name)
             .add(Document.COLUMN_MIME_TYPE, if (file.isDirectory) Document.MIME_TYPE_DIR else "application/octet-stream")
             .add(Document.COLUMN_SIZE, file.length())
+            .add(Document.COLUMN_LAST_MODIFIED, file.lastModified())
             .add(Document.COLUMN_FLAGS, 0)
     }
 
