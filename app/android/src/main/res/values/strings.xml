@@ -86,4 +86,8 @@
         <item quantity="one">%1$s in %2$d file</item>
         <item quantity="other">%1$s in %2$d files</item>
     </plurals>
+    <string name="export_html">Export as HTML…</string>
+    <string name="export_print">Print or save as PDF…</string>
+    <string name="export_done">Exported.</string>
+    <string name="export_failed">SumiApp couldn’t save the file.</string>
 </resources>

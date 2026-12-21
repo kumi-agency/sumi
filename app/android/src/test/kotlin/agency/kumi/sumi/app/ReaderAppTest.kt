@@ -298,6 +298,42 @@ class ReaderAppTest {
     }
 
     @Test
+    fun exportsTheDocumentAsHtmlWithPro() {
+        ProStore.buildUnlockedOverride = true
+        val uri = file("guide.md", "# Guide\n\nHello **world**.\n\n```kotlin\nval x = 1\n```\n")
+        val out = folder.newFile("out.html")
+        ActivityScenario.launch<MainActivity>(viewIntent(uri)).use { scenario ->
+            waitFor("Hello world.")
+            compose.onNodeWithContentDescription(string(R.string.more_options)).performClick()
+            compose.onNodeWithText(string(R.string.export_html)).performClick()
+            scenario.onActivity { activity ->
+                val shadow = shadowOf(activity)
+                val request = shadow.nextStartedActivityForResult
+                assertEquals(Intent.ACTION_CREATE_DOCUMENT, request.intent.action)
+                assertEquals("guide.html", request.intent.getStringExtra(Intent.EXTRA_TITLE))
+                shadow.receiveResult(request.intent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(out)))
+            }
+            waitFor(string(R.string.export_done))
+            val html = out.readText()
+            assertTrue(html, html.contains("<title>guide</title>"))
+            assertTrue(html, html.contains("<h1 id=\"guide\">Guide</h1>"))
+            assertTrue(html, html.contains("<strong>world</strong>"))
+            assertTrue(html, html.contains("<span class=\"tok-keyword\">val</span>"))
+        }
+    }
+
+    @Test
+    fun exportingOffersProWithoutPro() {
+        ActivityScenario.launch<MainActivity>(viewIntent(file("guide.md", "# Guide\n\nHello.\n"))).use { scenario ->
+            waitFor("Hello.")
+            compose.onNodeWithContentDescription(string(R.string.more_options)).performClick()
+            compose.onNodeWithText(string(R.string.export_print)).performClick()
+            waitForTag("pro-back")
+            scenario.onActivity { activity -> assertEquals(null, shadowOf(activity).nextStartedActivityForResult) }
+        }
+    }
+
+    @Test
     fun searchesTheFolderWithPro() {
         ProStore.buildUnlockedOverride = true
         makeFolder()
