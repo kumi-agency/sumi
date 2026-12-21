@@ -45,5 +45,6 @@ print_stdout = "warn"
 [dependencies]
 sumi-core = { workspace = true }
 sumi-highlight = { workspace = true }
+sumi-html = { workspace = true }
 sumi-math = { workspace = true, default-features = false }
 jni = { version = "0.21", default-features = false, optional = true }
