@@ -1,32 +1,20 @@
-import StoreKitTest
 import XCTest
 
-/// Search in a folder (SumiApp Pro), with Pro bought in the local test store
-/// or not.
+/// Search in a folder (SumiApp Pro), with Pro unlocked or not.
 final class FolderSearchUITests: XCTestCase {
-    private var session: SKTestSession!
-
     private let folder = [
         "README.md": "# Read me\n\nSee [the intro](guide/intro.md#usage).",
         "guide/intro.md": "# Intro\n\nBack to the [read me](../README.md).\n\n## Usage\n\nUse it well.",
     ]
 
-    override func setUpWithError() throws {
+    override func setUp() {
         continueAfterFailure = false
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "SumiApp", withExtension: "storekit"))
-        session = try SKTestSession(contentsOf: url)
-        session.resetToDefaultState()
-        session.clearTransactions()
-        session.disableDialogs = true
     }
 
-    override func tearDown() {
-        session?.clearTransactions()
-    }
-
-    private func launchFolder() -> XCUIApplication {
+    private func launchFolder(pro: Bool) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["SUMI_UITEST_RESET"] = "1"
+        if pro { app.launchEnvironment["SUMI_UITEST_PRO"] = "unlocked" }
         let json = try! JSONSerialization.data(withJSONObject: folder)
         app.launchEnvironment["SUMI_UITEST_FOLDER"] = String(decoding: json, as: UTF8.self)
         app.launch()
@@ -45,9 +33,8 @@ final class FolderSearchUITests: XCTestCase {
         field.typeText(text)
     }
 
-    func testFindsWordsInEveryFileAndOpensAResult() throws {
-        try session.buyProduct(productIdentifier: "agency.kumi.sumi.app.pro")
-        let app = launchFolder()
+    func testFindsWordsInEveryFileAndOpensAResult() {
+        let app = launchFolder(pro: true)
         search("use it", in: app)
 
         let summary = app.staticTexts["searchSummary"]
@@ -61,15 +48,14 @@ final class FolderSearchUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["intro.md"].waitForExistence(timeout: 20), "the file of the hit opens")
     }
 
-    func testSaysWhenNothingIsFound() throws {
-        try session.buyProduct(productIdentifier: "agency.kumi.sumi.app.pro")
-        let app = launchFolder()
+    func testSaysWhenNothingIsFound() {
+        let app = launchFolder(pro: true)
         search("zebra", in: app)
         XCTAssertTrue(app.descendants(matching: .any)["searchEmpty"].waitForExistence(timeout: 20))
     }
 
     func testShowsWhatProAddsWithoutPro() {
-        let app = launchFolder()
+        let app = launchFolder(pro: false)
         search("use it", in: app)
         XCTAssertTrue(app.descendants(matching: .any)["searchLocked"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["searchSummary"].exists)
