@@ -2,6 +2,7 @@ package agency.kumi.sumi.app.ui
 
 import agency.kumi.sumi.app.ReaderViewModel
 import agency.kumi.sumi.app.pro.ProStore
+import agency.kumi.sumi.app.reader.ReaderDocument
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,6 +87,11 @@ fun SumiApp(viewModel: ReaderViewModel, pro: ProStore) {
 
         // Buying Pro while a search is typed shows its results.
         LaunchedEffect(pro.isUnlocked) { viewModel.searchAgain() }
+        // SumiApp Pro: files open in tabs.
+        LaunchedEffect(pro.isUnlocked) { viewModel.tabsEnabled = pro.isUnlocked }
+        val newWindow: (ReaderDocument) -> Unit = remember(pro, context) {
+            { document -> if (pro.isUnlocked) openInNewWindow(context, document) else showsPro = true }
+        }
 
         val message = viewModel.message
         var shownMessage by rememberSaveable { mutableLongStateOf(0L) }
@@ -102,6 +108,7 @@ fun SumiApp(viewModel: ReaderViewModel, pro: ProStore) {
             LocalDocumentExport provides export,
             LocalOpenThemes provides { showsThemes = true },
             LocalCustomTheme provides themes.active(pro.isUnlocked),
+            LocalOpenInNewWindow provides newWindow,
         ) {
             when {
                 folder != null -> FolderScreen(
@@ -157,6 +164,7 @@ fun SumiApp(viewModel: ReaderViewModel, pro: ProStore) {
                         onOpenFile = openFile,
                         onOpenFolder = openFolder,
                         onSavePosition = viewModel::savePosition,
+                        tabs = ReaderTabs(viewModel.tabs, onSelect = viewModel::selectTab, onClose = viewModel::closeTab),
                     )
                 }
             }

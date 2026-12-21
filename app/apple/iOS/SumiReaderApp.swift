@@ -13,6 +13,8 @@ struct SumiReaderApp: App {
             RootView()
                 .environmentObject(library)
                 .environmentObject(pro)
+                // More than one window on iPad comes with SumiApp Pro.
+                .sceneWindow()
         }
     }
 }

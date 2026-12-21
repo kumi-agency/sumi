@@ -19,6 +19,7 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -104,6 +105,7 @@ fun ReaderScreen(
     onSavePosition: (ReaderDocument, ULong?) -> Unit,
     onFileLink: (LinkTarget.File) -> FileLinkResult = { FileLinkResult.UNSUPPORTED },
     localImages: LocalImages? = null,
+    tabs: ReaderTabs? = null,
     outlineBeside: Boolean = LocalConfiguration.current.screenWidthDp >= WIDE_LAYOUT_DP,
 ) {
     val context = LocalContext.current
@@ -210,25 +212,30 @@ fun ReaderScreen(
     }
 
     val export = LocalDocumentExport.current
+    val newWindow = LocalOpenInNewWindow.current
     val screen: @Composable () -> Unit = {
         Scaffold(
             topBar = {
                 if (find.isOpen) {
                     FindBar(find, onClose = closeFind)
                 } else {
-                    ReaderTopBar(
-                        title = document.title,
-                        showBack = showBack,
-                        showOutlineButton = hasOutline && !wide,
-                        onBack = onBack,
-                        onFind = find::open,
-                        onShowOutline = { scope.launch { drawerState.open() } },
-                        onOpenFile = onOpenFile,
-                        onOpenFolder = onOpenFolder,
-                        onExportHtml = export?.let { { it.exportHtml(document) } },
-                        onPrint = export?.let { { it.print(document) } },
-                        onThemes = LocalOpenThemes.current,
-                    )
+                    Column {
+                        ReaderTopBar(
+                            title = document.title,
+                            showBack = showBack,
+                            showOutlineButton = hasOutline && !wide,
+                            onBack = onBack,
+                            onFind = find::open,
+                            onShowOutline = { scope.launch { drawerState.open() } },
+                            onOpenFile = onOpenFile,
+                            onOpenFolder = onOpenFolder,
+                            onExportHtml = export?.let { { it.exportHtml(document) } },
+                            onPrint = export?.let { { it.print(document) } },
+                            onThemes = LocalOpenThemes.current,
+                            onNewWindow = newWindow?.takeIf { document.key != null }?.let { { it(document) } },
+                        )
+                        if (tabs != null) ReaderTabRow(tabs, document)
+                    }
                 }
             },
             snackbarHost = { if (snackbarHostState != null) SnackbarHost(snackbarHostState) },
@@ -294,6 +301,7 @@ private fun ReaderTopBar(
     onExportHtml: (() -> Unit)?,
     onPrint: (() -> Unit)?,
     onThemes: (() -> Unit)?,
+    onNewWindow: (() -> Unit)?,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     TopAppBar(
@@ -348,6 +356,15 @@ private fun ReaderTopBar(
                             onClick = {
                                 menuOpen = false
                                 onPrint()
+                            },
+                        )
+                    }
+                    if (onNewWindow != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.open_new_window)) },
+                            onClick = {
+                                menuOpen = false
+                                onNewWindow()
                             },
                         )
                     }
