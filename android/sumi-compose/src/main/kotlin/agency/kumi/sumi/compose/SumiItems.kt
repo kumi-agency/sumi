@@ -52,6 +52,13 @@ sealed interface SumiItemKind {
     data class Math(val latex: String) : SumiItemKind
 
     /**
+     * A Mermaid diagram; [source] is its text. One that cannot be laid out
+     * is shown as a code block. Only produced when the blocks were parsed
+     * with `diagrams`.
+     */
+    data class Diagram(val source: String) : SumiItemKind
+
+    /**
      * A paragraph that holds nothing but one image, possibly inside a link.
      * Only used when the document has an image slot.
      */
@@ -290,6 +297,7 @@ private fun itemKind(block: Block, blockImages: Boolean): SumiItemKind = when (v
     is BlockKind.Table -> SumiItemKind.Table(kind.alignments, kind.header, kind.rows.map { it.cells })
     BlockKind.ThematicBreak -> SumiItemKind.Rule
     BlockKind.Math -> SumiItemKind.Math(block.text.raw)
+    BlockKind.Diagram -> SumiItemKind.Diagram(block.text.raw)
     BlockKind.Paragraph -> blockImage(block).takeIf { blockImages }?.let(SumiItemKind::Image) ?: SumiItemKind.Paragraph
     else -> SumiItemKind.Paragraph
 }

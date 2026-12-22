@@ -11,7 +11,7 @@
 # Output (in build/android):
 #   jniLibs/<abi>/libsumi_ffi.so, picked up by android/sumi-compose
 #
-# SUMI_CARGO_ARGS replaces the default `--features highlight,math`, for
+# SUMI_CARGO_ARGS replaces the default `--features highlight,math,diagrams`, for
 # example to keep syntax highlighting for some languages only, or to leave
 # out math layout:
 #   SUMI_CARGO_ARGS="--no-default-features --features sumi-highlight/kotlin,math" scripts/build-android.sh
@@ -23,7 +23,7 @@ cd "$root"
 out="$root/build/android"
 min_api=26
 
-args="${SUMI_CARGO_ARGS---features highlight,math}"
+args="${SUMI_CARGO_ARGS---features highlight,math,diagrams}"
 args="${args//--no-default-features/}"
 
 rm -rf "$out"

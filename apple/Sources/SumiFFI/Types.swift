@@ -76,6 +76,9 @@ public enum BlockKind: Equatable, Hashable, Sendable {
     /// A formula on a line of its own; `text.raw` holds the LaTeX source.
     /// Lay it out with ``mathLayout(latex:display:)`` in display style.
     case math
+    /// A Mermaid diagram; `text.raw` holds its source. Lay it out with
+    /// ``diagramLayout(source:palette:)``.
+    case diagram
     /// A GFM table.
     case table(alignments: [Alignment], header: [StyledText], rows: [TableRow])
 }
@@ -169,14 +172,19 @@ public struct ParseOptions: Equatable, Hashable, Sendable {
     /// Recognize LaTeX math: `$...$`, `$$...$$` and `math` code blocks.
     /// Off by default, so that dollar signs stay text.
     public var math: Bool
+    /// Turn `mermaid` code blocks into ``BlockKind/diagram`` blocks. While
+    /// streaming, a block stays a code block until its fence is closed.
+    public var diagrams: Bool
 
     public init(
-        softBreak: SoftBreak, optimisticInline: Bool = false, highlightCode: Bool = false, math: Bool = false
+        softBreak: SoftBreak, optimisticInline: Bool = false, highlightCode: Bool = false, math: Bool = false,
+        diagrams: Bool = false
     ) {
         self.softBreak = softBreak
         self.optimisticInline = optimisticInline
         self.highlightCode = highlightCode
         self.math = math
+        self.diagrams = diagrams
     }
 }
 
@@ -410,6 +418,155 @@ public enum MathFont: UInt8, CaseIterable, Equatable, Hashable, Sendable {
 
 /// Why a formula could not be laid out.
 public struct MathError: Swift.Error, Equatable, Hashable, Sendable, LocalizedError {
+    /// A description in English.
+    public var message: String
+
+    public init(message: String) {
+        self.message = message
+    }
+
+    public var errorDescription: String? { message }
+}
+
+// MARK: Diagrams
+
+/// A laid out Mermaid diagram, from ``diagramLayout(source:palette:)``.
+///
+/// Coordinates suit labels of ``fontSize`` points; scale them to fit. The
+/// origin is the top left corner and y grows downwards. Colors are
+/// `0xRRGGBBAA`.
+public struct DiagramLayout: Equatable, Hashable, Sendable {
+    /// What kind of diagram this is, in English, such as `Flowchart`.
+    public var kind: String
+    /// A description for screen readers: the kind and the title or the
+    /// labels.
+    public var label: String
+    public var width: Float
+    public var height: Float
+    /// The color behind the diagram.
+    public var background: UInt32
+    /// What to draw, in order.
+    public var items: [DiagramItem]
+
+    public init(kind: String, label: String, width: Float, height: Float, background: UInt32, items: [DiagramItem]) {
+        self.kind = kind
+        self.label = label
+        self.width = width
+        self.height = height
+        self.background = background
+        self.items = items
+    }
+
+    /// The font size of most labels.
+    public static let fontSize: Float = 14
+}
+
+/// One drawing command of a ``DiagramLayout``.
+public enum DiagramItem: Equatable, Hashable, Sendable {
+    /// A path, whose commands have absolute coordinates. Fill all of it at
+    /// once (nonzero winding) when `fill` is set, then stroke it when
+    /// `stroke` is.
+    case path(commands: [MathPathCommand], fill: UInt32?, stroke: DiagramStroke?)
+    /// One line of text.
+    case text(DiagramText)
+}
+
+/// How to stroke a path of a diagram.
+public struct DiagramStroke: Equatable, Hashable, Sendable {
+    public var color: UInt32
+    public var width: Float
+    /// Lengths of dashes and gaps; empty for a solid line.
+    public var dash: [Float]
+    /// Round caps and joins rather than butt and miter ones.
+    public var round: Bool
+
+    public init(color: UInt32, width: Float, dash: [Float] = [], round: Bool = false) {
+        self.color = color
+        self.width = width
+        self.dash = dash
+        self.round = round
+    }
+}
+
+/// Which point of a line of text its position is.
+public enum TextAnchor: Equatable, Hashable, Sendable {
+    case start
+    case middle
+    case end
+}
+
+/// One line of text of a diagram.
+public struct DiagramText: Equatable, Hashable, Sendable {
+    public var x: Float
+    /// The baseline.
+    public var y: Float
+    /// The font size.
+    public var size: Float
+    /// Which point of the line is at `x`.
+    public var anchor: TextAnchor
+    /// A rotation around (`x`, `y`) in degrees, clockwise.
+    public var angle: Float
+    public var color: UInt32
+    /// Make a line wider than this narrower, so that it stays in its box.
+    public var maxWidth: Float?
+    public var runs: [DiagramTextRun]
+
+    public init(
+        x: Float, y: Float, size: Float, anchor: TextAnchor, angle: Float, color: UInt32, maxWidth: Float?,
+        runs: [DiagramTextRun]
+    ) {
+        self.x = x
+        self.y = y
+        self.size = size
+        self.anchor = anchor
+        self.angle = angle
+        self.color = color
+        self.maxWidth = maxWidth
+        self.runs = runs
+    }
+
+    /// The text of all runs.
+    public var text: String { runs.map(\.text).joined() }
+}
+
+/// A part of a line of text in one style.
+public struct DiagramTextRun: Equatable, Hashable, Sendable {
+    public var text: String
+    public var bold: Bool
+    public var italic: Bool
+    public var underline: Bool
+
+    public init(text: String, bold: Bool = false, italic: Bool = false, underline: Bool = false) {
+        self.text = text
+        self.bold = bold
+        self.italic = italic
+        self.underline = underline
+    }
+}
+
+/// The colors a diagram is drawn in, as `0xRRGGBBAA`. A light text color
+/// gives it a dark look.
+public struct DiagramPalette: Equatable, Hashable, Sendable {
+    public var text: UInt32
+    /// Less important text, such as the labels of lines.
+    public var secondaryText: UInt32
+    public var background: UInt32
+    /// Borders and highlights, such as the color of links.
+    public var accent: UInt32
+    /// Thin lines, such as the color of rules.
+    public var line: UInt32
+
+    public init(text: UInt32, secondaryText: UInt32, background: UInt32, accent: UInt32, line: UInt32) {
+        self.text = text
+        self.secondaryText = secondaryText
+        self.background = background
+        self.accent = accent
+        self.line = line
+    }
+}
+
+/// Why a diagram could not be laid out.
+public struct DiagramError: Swift.Error, Equatable, Hashable, Sendable, LocalizedError {
     /// A description in English.
     public var message: String
 

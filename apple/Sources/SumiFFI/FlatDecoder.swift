@@ -24,7 +24,7 @@ struct SumiInternalError: LocalizedError, CustomStringConvertible {
 /// Reads one response. The bytes stay owned by the caller.
 struct FlatDecoder {
     /// The format version this decoder reads, `flat::FORMAT_VERSION` in Rust.
-    static let formatVersion: UInt8 = 2
+    static let formatVersion: UInt8 = 3
 
     private static let statusOk: UInt8 = 0
     private static let statusError: UInt8 = 1
@@ -172,6 +172,7 @@ struct FlatDecoder {
         case 6: return .htmlBlock
         case 7: return .thematicBreak
         case 9: return .math
+        case 10: return .diagram
         case 8:
             return .table(
                 alignments: try list { try $0.alignment() },
@@ -282,6 +283,61 @@ struct FlatDecoder {
 
     mutating func mathLayout() throws -> MathLayout {
         MathLayout(width: try f32(), height: try f32(), depth: try f32(), items: try list { try $0.mathItem() })
+    }
+
+    /// A diagram result: the layout, or the ``DiagramError`` it carries.
+    mutating func diagramResult() throws -> Result<DiagramLayout, DiagramError> {
+        switch try u8() {
+        case 0: return .success(try diagramLayout())
+        case 1: return .failure(DiagramError(message: try string()))
+        case let tag: throw SumiInternalError("invalid diagram result \(tag)")
+        }
+    }
+
+    mutating func diagramLayout() throws -> DiagramLayout {
+        DiagramLayout(
+            kind: try string(), label: try string(), width: try f32(), height: try f32(), background: try u32(),
+            items: try list { try $0.diagramItem() }
+        )
+    }
+
+    mutating func diagramItem() throws -> DiagramItem {
+        switch try u8() {
+        case 0:
+            return .path(
+                commands: try list { try $0.mathPathCommand() },
+                fill: try optional { try $0.u32() },
+                stroke: try optional { try $0.diagramStroke() }
+            )
+        case 1:
+            return .text(try diagramText())
+        case let tag: throw SumiInternalError("invalid diagram item \(tag)")
+        }
+    }
+
+    mutating func diagramStroke() throws -> DiagramStroke {
+        DiagramStroke(color: try u32(), width: try f32(), dash: try list { try $0.f32() }, round: try bool())
+    }
+
+    mutating func diagramText() throws -> DiagramText {
+        DiagramText(
+            x: try f32(), y: try f32(), size: try f32(), anchor: try textAnchor(), angle: try f32(), color: try u32(),
+            maxWidth: try optional { try $0.f32() },
+            runs: try list { try $0.diagramTextRun() }
+        )
+    }
+
+    mutating func textAnchor() throws -> TextAnchor {
+        switch try u8() {
+        case 0: return .start
+        case 1: return .middle
+        case 2: return .end
+        case let tag: throw SumiInternalError("invalid text anchor \(tag)")
+        }
+    }
+
+    mutating func diagramTextRun() throws -> DiagramTextRun {
+        DiagramTextRun(text: try string(), bold: try bool(), italic: try bool(), underline: try bool())
     }
 
     mutating func mathItem() throws -> MathItem {

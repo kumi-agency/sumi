@@ -11,6 +11,7 @@
 //! * headings get GitHub-style `id`s, so `#heading` links keep working;
 //! * code blocks are highlighted with [`sumi_highlight`], as `<span>`s with
 //!   one class per token kind;
+//! * Mermaid diagrams are drawn by [`sumi_diagram`], as SVG in the page;
 //! * formulas are kept as their LaTeX source in `math` elements;
 //! * a page carries a small style sheet with a light and a dark look that
 //!   follow the reader's system ([`HtmlOptions::print`] keeps the light one
@@ -29,6 +30,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
+use sumi_diagram::Palette;
 use sumi_highlight::TokenKind;
 
 /// How to export.
@@ -38,6 +40,9 @@ pub struct HtmlOptions {
     pub title: String,
     /// Recognize LaTeX math: `$...$`, `$$...$$` and `math` code blocks.
     pub math: bool,
+    /// Draw `mermaid` code blocks as diagrams. One that cannot be drawn
+    /// stays a code block.
+    pub diagrams: bool,
     /// Highlight code blocks in languages that [`sumi_highlight`] knows.
     pub highlight: bool,
     /// A style sheet to use instead of the built-in one ([`LIGHT_CSS`] and
@@ -49,11 +54,12 @@ pub struct HtmlOptions {
 }
 
 impl HtmlOptions {
-    /// Options with math and highlighting on and the built-in style sheet.
+    /// Options with math, diagrams and highlighting on and the built-in style sheet.
     pub fn new(title: impl Into<String>) -> Self {
         HtmlOptions {
             title: title.into(),
             math: true,
+            diagrams: true,
             highlight: true,
             css: None,
             print: false,
@@ -190,9 +196,35 @@ impl<'o> Exporter<'o> {
         slug
     }
 
+    /// A Mermaid diagram as SVG: one for each look the page has, of which
+    /// the style sheet shows one. `None` when it cannot be drawn.
+    fn diagram(&self, source: &str) -> Option<String> {
+        let draw = |palette| {
+            let layout = sumi_diagram::layout(source, palette).ok()?;
+            Some(sumi_diagram::to_svg(&layout))
+        };
+        let light = draw(&LIGHT_DIAGRAMS)?;
+        if self.options.print || self.options.css.is_some() {
+            return Some(format!("<figure class=\"diagram\">{light}</figure>\n"));
+        }
+        let dark = draw(&DARK_DIAGRAMS)?;
+        Some(format!(
+            "<figure class=\"diagram\"><span class=\"diagram-light\">{light}</span>\
+             <span class=\"diagram-dark\">{dark}</span></figure>\n"
+        ))
+    }
+
     fn code_block(&self, code: &str, language: &str) -> String {
         if self.options.math && language.eq_ignore_ascii_case("math") {
             return format!("{}\n", math(code.trim_end_matches('\n'), Math::Block));
+        }
+        if sumi_diagram::AVAILABLE
+            && self.options.diagrams
+            && language.eq_ignore_ascii_case("mermaid")
+        {
+            if let Some(figure) = self.diagram(code) {
+                return figure;
+            }
         }
         let mut html = String::with_capacity(code.len() * 2 + 64);
         html.push_str("<pre><code");
@@ -233,6 +265,24 @@ impl<'o> Exporter<'o> {
         html
     }
 }
+
+/// The colors of diagrams in the light look of the built-in style sheet.
+const LIGHT_DIAGRAMS: Palette = Palette {
+    text: 0x1F23_28FF,
+    secondary_text: 0x5963_6EFF,
+    background: 0xFFFF_FFFF,
+    accent: 0x0969_DAFF,
+    line: 0xD1D9_E0FF,
+};
+
+/// The colors of diagrams in its dark look.
+const DARK_DIAGRAMS: Palette = Palette {
+    text: 0xE6ED_F3FF,
+    secondary_text: 0x9198_A1FF,
+    background: 0x0D11_17FF,
+    accent: 0x4493_F8FF,
+    line: 0x3D44_4DFF,
+};
 
 /// The text of a heading's events, as its anchor is made from.
 fn heading_text(events: &[Event<'_>]) -> String {

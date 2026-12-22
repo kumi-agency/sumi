@@ -19,6 +19,7 @@ are recomputed, so lists do not jump and finished paragraphs are not redrawn.
 | [`sumi-core`](crates/sumi-core) | Parser, flat IR, UTF-16 offsets, table of contents and the streaming parser. Pure Rust, no I/O. |
 | [`sumi-highlight`](crates/sumi-highlight) | Small syntax highlighter for code blocks: semantic tokens with UTF-16 offsets, one Cargo feature per language. No dependencies. |
 | [`sumi-math`](crates/sumi-math) | Lays out LaTeX formulas (KaTeX syntax) with [RaTeX](https://github.com/erweixin/RaTeX) as a list of glyphs, rules and paths that each platform draws. |
+| [`sumi-diagram`](crates/sumi-diagram) | Lays out Mermaid diagrams with [mermaid-svg](https://github.com/xmiksay/mermaid) as a list of paths and lines of text that each platform draws. |
 | [`sumi-html`](crates/sumi-html) | Exports a document as one HTML page: heading anchors, highlighted code and a light and dark style sheet. |
 | [`sumi-ffi`](crates/sumi-ffi) | Bindings: a C interface for Swift, JNI for Android, both with hand-written wrappers. |
 
@@ -33,7 +34,8 @@ are container blocks; their children follow them and point back through
   or `LazyColumn`;
 - `depth` and `parent_id` for indentation and decorations;
 - `kind`: paragraph, heading, list, list item (with task state), block quote,
-  code block (with language), HTML block, thematic break or table;
+  code block (with language), HTML block, thematic break, table, math block
+  or diagram;
 - `text`: a `StyledText`, the plain text plus styled spans (emphasis, strong,
   strikethrough, code, link, image, inline HTML) whose offsets are in UTF-16
   code units, matching `NSRange` and `AnnotatedString` indices directly.
@@ -206,6 +208,32 @@ block. `sumi-math` lays a formula out once, as KaTeX would, with
 with Core Graphics or an Android `Canvas` in the KaTeX fonts, which both
 packages ship (about 530 KiB, SIL Open Font License). Formulas wider than the
 view are shrunk to fit; a formula that cannot be laid out shows its source.
+
+### Diagrams
+
+With `ParseOptions.diagrams`, fenced code blocks with the language `mermaid`
+are drawn as [Mermaid](https://mermaid.js.org) diagrams, natively and without
+a WebView or JavaScript. In the IR such a block is a `Diagram` block that
+holds the source; while streaming it is a code block until its fence closes.
+`sumi-diagram` lays it out with
+[mermaid-svg](https://github.com/xmiksay/mermaid), in colors taken from the
+theme, and the views draw the result with Core Graphics or an Android
+`Canvas` and the system font. A diagram wider than the view shrinks a little
+and then scrolls sideways. Find searches its labels, screen readers read its
+kind and labels, and a long press or right click copies the source.
+
+- **Drawn:** flowchart, sequence, class, state, entity relationship, user
+  journey, Gantt, pie, quadrant, requirement, Git graph, C4, mindmap,
+  timeline, ZenUML, Sankey, XY chart, block, packet, kanban, architecture,
+  radar and treemap.
+- **Shown as code:** other kinds, a diagram with a mistake, and one that is
+  too large (over 32 KiB of source or 500 lines between nodes).
+- **Left out:** links and clicks on nodes, animations, shadows, gradients,
+  the hand-drawn look and the ELK layout. Positions differ a little from Mermaid's own.
+
+Diagrams are the `diagrams` feature of `sumi-ffi`, on by default. They add
+about 2 MB to the native library for each ABI; leave the feature out of
+`SUMI_CARGO_ARGS` to build without it, and diagrams show as code.
 
 ## Android
 

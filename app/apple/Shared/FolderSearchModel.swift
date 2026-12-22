@@ -102,7 +102,8 @@ final class SearchPieceCache: @unchecked Sendable {
 
     /// The parse options of the reader, so that block ids match the
     /// document shown; code is not highlighted, which search does not need.
-    private static let options = ParseOptions(softBreak: .space, highlightCode: false, math: true)
+    private static let options = ParseOptions(
+        softBreak: .space, highlightCode: false, math: true, diagrams: true)
 
     private let lock = NSLock()
     private var entries: [URL: Entry] = [:]
@@ -148,6 +149,9 @@ final class SearchPieceCache: @unchecked Sendable {
                 add(block.text.raw, block)
             case .table(_, let header, let rows):
                 for cell in header + rows.flatMap(\.cells) { add(cell.raw, block) }
+            case .diagram:
+                // Its labels, or its source where it is shown as code.
+                for text in SumiDiagram.labels(source: block.text.raw) ?? [block.text.raw] { add(text, block) }
             case .blockQuote, .listBlock, .listItem, .htmlBlock, .thematicBreak, .math:
                 break
             }

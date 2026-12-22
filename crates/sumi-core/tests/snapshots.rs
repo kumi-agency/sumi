@@ -78,6 +78,7 @@ fn fixture_snapshots() {
         // Math is opt-in; only its own fixture turns it on.
         let options = ParseOptions {
             math: name.starts_with("math"),
+            diagrams: name.starts_with("math"),
             ..ParseOptions::default()
         };
         let doc = parse_with_options(&text, &options);

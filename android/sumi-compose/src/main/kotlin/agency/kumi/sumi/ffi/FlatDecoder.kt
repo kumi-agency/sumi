@@ -97,7 +97,7 @@ internal class FlatDecoder(private val bytes: ByteArray) {
         codeTokens = optional { list { codeToken() } },
     )
 
-    private fun blockKind(): BlockKind = when (tag("block kind", 9)) {
+    private fun blockKind(): BlockKind = when (tag("block kind", 10)) {
         0 -> BlockKind.Paragraph
         1 -> BlockKind.Heading(u8())
         2 -> BlockKind.BlockQuote
@@ -107,6 +107,7 @@ internal class FlatDecoder(private val bytes: ByteArray) {
         6 -> BlockKind.HtmlBlock
         7 -> BlockKind.ThematicBreak
         9 -> BlockKind.Math
+        10 -> BlockKind.Diagram
         else -> BlockKind.Table(
             alignments = list { ALIGNMENTS[tag("alignment", 3)] },
             header = list { styledText() },
@@ -163,6 +164,39 @@ internal class FlatDecoder(private val bytes: ByteArray) {
         else -> throw MathException(string())
     }
 
+    /** A diagram result: the layout, or the [DiagramException] it carries, thrown. */
+    fun diagramLayout(): DiagramLayout = when (tag("diagram result", 1)) {
+        0 -> DiagramLayout(
+            kind = string(),
+            label = string(),
+            width = f32(),
+            height = f32(),
+            background = u32(),
+            items = list { diagramItem() },
+        )
+        else -> throw DiagramException(string())
+    }
+
+    private fun diagramItem(): DiagramItem = when (tag("diagram item", 1)) {
+        0 -> DiagramItem.Path(
+            commands = list { mathPathCommand() },
+            fill = optional { u32() },
+            stroke = optional {
+                DiagramStroke(color = u32(), width = f32(), dash = list { f32() }, round = bool())
+            },
+        )
+        else -> DiagramItem.Text(
+            x = f32(),
+            y = f32(),
+            size = f32(),
+            anchor = TEXT_ANCHORS[tag("text anchor", 2)],
+            angle = f32(),
+            color = u32(),
+            maxWidth = optional { f32() },
+            runs = list { DiagramTextRun(text = string(), bold = bool(), italic = bool(), underline = bool()) },
+        )
+    }
+
     private fun mathItem(): MathItem = when (tag("math item", 3)) {
         0 -> MathItem.Glyph(
             x = f32(),
@@ -209,7 +243,7 @@ internal class FlatDecoder(private val bytes: ByteArray) {
 
     companion object {
         /** Must match `FORMAT_VERSION` in flat.rs. */
-        const val FORMAT_VERSION = 2
+        const val FORMAT_VERSION = 3
 
         private const val STATUS_OK = 0
         private const val STATUS_ERROR = 1
@@ -218,6 +252,7 @@ internal class FlatDecoder(private val bytes: ByteArray) {
         private val ALIGNMENTS = Alignment.entries
         private val TOKEN_KINDS = CodeTokenKind.entries
         private val MATH_FONTS = MathFont.entries
+        private val TEXT_ANCHORS = TextAnchor.entries
 
         /** Decodes a response with [read], throwing the error it carries. */
         inline fun <T> decode(bytes: ByteArray?, read: FlatDecoder.() -> T): T {

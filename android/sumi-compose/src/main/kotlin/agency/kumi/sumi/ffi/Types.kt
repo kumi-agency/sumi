@@ -85,6 +85,12 @@ sealed class BlockKind {
      */
     data object Math : BlockKind()
 
+    /**
+     * A Mermaid diagram; `text.raw` holds its source. Lay it out with
+     * [diagramLayout].
+     */
+    data object Diagram : BlockKind()
+
     /** A GFM table. */
     data class Table(
         val alignments: List<Alignment>,
@@ -217,6 +223,11 @@ data class ParseOptions(
      * default, so that dollar signs stay text.
      */
     var math: Boolean = false,
+    /**
+     * Turn `mermaid` code blocks into [BlockKind.Diagram] blocks. While
+     * streaming, a block stays a code block until its fence is closed.
+     */
+    var diagrams: Boolean = false,
 ) {
     companion object
 }
@@ -460,3 +471,95 @@ enum class MathFont(val katexName: String?) {
 
 /** A formula that could not be laid out, from [mathLayout]. */
 class MathException(message: String) : Exception(message)
+
+/**
+ * A laid out Mermaid diagram, from [diagramLayout].
+ *
+ * Coordinates suit text of a font size of [FONT_SIZE]; scale them to fit.
+ * The origin is the top left corner and y grows downwards. Colors are
+ * `0xRRGGBBAA`.
+ */
+data class DiagramLayout(
+    /** What kind of diagram this is, in English, such as `Flowchart`. */
+    val kind: String,
+    /** A description for screen readers: the kind and the title or the labels. */
+    val label: String,
+    val width: Float,
+    val height: Float,
+    /** The color behind the diagram. */
+    val background: UInt,
+    /** What to draw, in order. */
+    val items: List<DiagramItem>,
+) {
+    companion object {
+        /** The font size of most labels. */
+        const val FONT_SIZE: Float = 14f
+    }
+}
+
+/** One drawing command of a [DiagramLayout]. */
+sealed class DiagramItem {
+    /**
+     * A path, whose [commands] have absolute coordinates. Fill all of it at
+     * once (nonzero winding) when [fill] is set, then stroke it when
+     * [stroke] is.
+     */
+    data class Path(
+        val commands: List<MathPathCommand>,
+        val fill: UInt?,
+        val stroke: DiagramStroke?,
+    ) : DiagramItem()
+
+    /** One line of text, with its baseline at [y]. */
+    data class Text(
+        val x: Float,
+        val y: Float,
+        /** The font size. */
+        val size: Float,
+        /** Which point of the line is at [x]. */
+        val anchor: TextAnchor,
+        /** A rotation around ([x], [y]) in degrees, clockwise. */
+        val angle: Float,
+        val color: UInt,
+        /** Make a line wider than this narrower, so that it stays in its box. */
+        val maxWidth: Float?,
+        val runs: List<DiagramTextRun>,
+    ) : DiagramItem() {
+        /** The text of all runs. */
+        val text: String get() = runs.joinToString("") { it.text }
+    }
+}
+
+/** Which point of a line of text its position is. */
+enum class TextAnchor { START, MIDDLE, END }
+
+/** A part of a line of text in one style. */
+data class DiagramTextRun(val text: String, val bold: Boolean, val italic: Boolean, val underline: Boolean)
+
+/** How to stroke a [DiagramItem.Path]. */
+data class DiagramStroke(
+    val color: UInt,
+    val width: Float,
+    /** Lengths of dashes and gaps; empty for a solid line. */
+    val dash: List<Float>,
+    /** Round caps and joins rather than butt and miter ones. */
+    val round: Boolean,
+)
+
+/**
+ * The colors a diagram is drawn in, as `0xRRGGBBAA`. A light [text] color
+ * gives it a dark look.
+ */
+data class DiagramPalette(
+    val text: UInt,
+    /** Less important text, such as the labels of lines. */
+    val secondaryText: UInt,
+    val background: UInt,
+    /** Borders and highlights, such as the color of links. */
+    val accent: UInt,
+    /** Thin lines, such as the color of rules. */
+    val line: UInt,
+)
+
+/** A diagram that could not be laid out, from [diagramLayout]. */
+class DiagramException(message: String) : Exception(message)

@@ -1,5 +1,6 @@
 package agency.kumi.sumi.app.reader
 
+import agency.kumi.sumi.compose.sumiDiagramLabels
 import agency.kumi.sumi.ffi.BlockKind
 import agency.kumi.sumi.ffi.Document
 
@@ -111,6 +112,9 @@ object FolderSearch {
                     add(block.text.raw, block.id)
                 }
                 is BlockKind.Paragraph, is BlockKind.CodeBlock -> add(block.text.raw, block.id)
+                // Its labels, or its source where it is shown as code.
+                is BlockKind.Diagram ->
+                    (sumiDiagramLabels(block.text.raw) ?: listOf(block.text.raw)).forEach { add(it, block.id) }
                 is BlockKind.Table -> (kind.header + kind.rows.flatMap { it.cells }).forEach { add(it.raw, block.id) }
                 else -> Unit
             }

@@ -28,14 +28,15 @@
 //! `tests/golden`, which all three sides test against.
 
 use crate::{
-    Alignment, Block, BlockKind, CodeToken, CodeTokenKind, Document, MathError, MathFont, MathItem,
-    MathLayout, MathPathCommand, SpanStyle, StreamPatch, StyledText, SumiError, TextEdit, TextSpan,
-    TocEntry, TokenEdit,
+    Alignment, Block, BlockKind, CodeToken, CodeTokenKind, DiagramError, DiagramItem,
+    DiagramLayout, DiagramPathCommand, DiagramStroke, DiagramText, Document, MathError, MathFont,
+    MathItem, MathLayout, MathPathCommand, SpanStyle, StreamPatch, StyledText, SumiError,
+    TextAnchor, TextEdit, TextRun, TextSpan, TocEntry, TokenEdit,
 };
 
 /// The format version, the first byte of every response. The Kotlin and
 /// Swift sides refuse responses of any other version.
-pub(crate) const FORMAT_VERSION: u8 = 2;
+pub(crate) const FORMAT_VERSION: u8 = 3;
 
 const STATUS_OK: u8 = 0;
 const STATUS_ERROR: u8 = 1;
@@ -160,6 +161,7 @@ pub(crate) mod tag {
     pub const THEMATIC_BREAK: u8 = 7;
     pub const TABLE: u8 = 8;
     pub const MATH_BLOCK: u8 = 9;
+    pub const DIAGRAM: u8 = 10;
 
     pub const EMPHASIS: u8 = 0;
     pub const STRONG: u8 = 1;
@@ -172,6 +174,12 @@ pub(crate) mod tag {
 
     pub const MATH_OK: u8 = 0;
     pub const MATH_ERROR: u8 = 1;
+
+    pub const DIAGRAM_OK: u8 = 0;
+    pub const DIAGRAM_ERROR: u8 = 1;
+
+    pub const DIAGRAM_PATH: u8 = 0;
+    pub const DIAGRAM_TEXT: u8 = 1;
 
     pub const GLYPH: u8 = 0;
     pub const LINE: u8 = 1;
@@ -234,6 +242,7 @@ impl Flat for BlockKind {
             BlockKind::HtmlBlock => buf.push(tag::HTML_BLOCK),
             BlockKind::ThematicBreak => buf.push(tag::THEMATIC_BREAK),
             BlockKind::Math => buf.push(tag::MATH_BLOCK),
+            BlockKind::Diagram => buf.push(tag::DIAGRAM),
             BlockKind::Table {
                 alignments,
                 header,
@@ -442,6 +451,126 @@ impl Flat for MathPathCommand {
     }
 }
 
+/// The result of laying out a diagram: `DIAGRAM_OK` and the layout, or
+/// `DIAGRAM_ERROR` and the error message.
+impl Flat for Result<DiagramLayout, DiagramError> {
+    fn write(&self, buf: &mut Vec<u8>) {
+        match self {
+            Ok(layout) => {
+                buf.push(tag::DIAGRAM_OK);
+                // Never reached without the feature; this keeps the code
+                // that writes layouts out of such a build.
+                if sumi_diagram::AVAILABLE {
+                    layout.write(buf);
+                }
+            }
+            Err(e) => {
+                buf.push(tag::DIAGRAM_ERROR);
+                e.message.write(buf);
+            }
+        }
+    }
+}
+
+impl Flat for DiagramLayout {
+    fn write(&self, buf: &mut Vec<u8>) {
+        self.kind.write(buf);
+        self.label.write(buf);
+        self.width.write(buf);
+        self.height.write(buf);
+        self.background.write(buf);
+        self.items.write(buf);
+    }
+}
+
+impl Flat for DiagramItem {
+    fn write(&self, buf: &mut Vec<u8>) {
+        match self {
+            DiagramItem::Path {
+                commands,
+                fill,
+                stroke,
+            } => {
+                buf.push(tag::DIAGRAM_PATH);
+                commands.write(buf);
+                fill.write(buf);
+                stroke.write(buf);
+            }
+            DiagramItem::Text(text) => {
+                buf.push(tag::DIAGRAM_TEXT);
+                text.write(buf);
+            }
+        }
+    }
+}
+
+impl Flat for DiagramText {
+    fn write(&self, buf: &mut Vec<u8>) {
+        self.x.write(buf);
+        self.y.write(buf);
+        self.size.write(buf);
+        buf.push(match self.anchor {
+            TextAnchor::Start => 0,
+            TextAnchor::Middle => 1,
+            TextAnchor::End => 2,
+        });
+        self.angle.write(buf);
+        self.color.write(buf);
+        self.max_width.write(buf);
+        self.runs.write(buf);
+    }
+}
+
+impl Flat for TextRun {
+    fn write(&self, buf: &mut Vec<u8>) {
+        self.text.write(buf);
+        self.bold.write(buf);
+        self.italic.write(buf);
+        self.underline.write(buf);
+    }
+}
+
+impl Flat for DiagramStroke {
+    fn write(&self, buf: &mut Vec<u8>) {
+        self.color.write(buf);
+        self.width.write(buf);
+        self.dash.write(buf);
+        self.round.write(buf);
+    }
+}
+
+/// The same as the commands of a formula's paths, which the bindings use
+/// for both.
+fn math_command(command: &DiagramPathCommand) -> MathPathCommand {
+    match *command {
+        DiagramPathCommand::MoveTo { x, y } => MathPathCommand::MoveTo { x, y },
+        DiagramPathCommand::LineTo { x, y } => MathPathCommand::LineTo { x, y },
+        DiagramPathCommand::CubicTo {
+            x1,
+            y1,
+            x2,
+            y2,
+            x,
+            y,
+        } => MathPathCommand::CubicTo {
+            x1,
+            y1,
+            x2,
+            y2,
+            x,
+            y,
+        },
+        DiagramPathCommand::QuadTo { x1, y1, x, y } => MathPathCommand::QuadTo { x1, y1, x, y },
+        DiagramPathCommand::Close => MathPathCommand::Close,
+    }
+}
+
+impl Flat for DiagramPathCommand {
+    fn write(&self, buf: &mut Vec<u8>) {
+        math_command(self).write(buf);
+    }
+}
+
 impl Flat for CodeToken {
     fn write(&self, buf: &mut Vec<u8>) {
         self.kind.write(buf);
@@ -560,7 +689,8 @@ mod golden {
         ```\nno language\n```\n\n    indented\n\n\
         <div>\nhtml\n</div>\n\n---\n\n\
         | a | *b* | c | d |\n|---|:--|:-:|--:|\n| 1 | 2 | `3` | 4 |\n\n\
-        Inline $x^2$ and $$\\sum$$ math, $5\n\n$$\n\\frac{a}{b}\n$$\n";
+        Inline $x^2$ and $$\\sum$$ math, $5\n\n$$\n\\frac{a}{b}\n$$\n\n\
+        ```mermaid\npie\n```\n";
 
     const STREAM: &str = "Intro **bold** and *more [ref][r]\n\n\
         ```kotlin\nval x = 1 // one\nval y = \"two\"\n```\n\n\
@@ -572,6 +702,7 @@ mod golden {
             optimistic_inline: true,
             highlight_code: true,
             math: true,
+            diagrams: true,
         }
     }
 
@@ -679,6 +810,7 @@ mod golden {
                 BlockKind::HtmlBlock => out.push_str("HtmlBlock"),
                 BlockKind::ThematicBreak => out.push_str("ThematicBreak"),
                 BlockKind::Math => out.push_str("Math"),
+                BlockKind::Diagram => out.push_str("Diagram"),
                 BlockKind::Table {
                     alignments,
                     header,
@@ -924,6 +1056,98 @@ mod golden {
         }
     }
 
+    impl Kt for Result<DiagramLayout, DiagramError> {
+        fn kt(&self, out: &mut String) {
+            match self {
+                Ok(layout) => record(
+                    out,
+                    "DiagramLayout",
+                    &[
+                        ("kind", &layout.kind),
+                        ("label", &layout.label),
+                        ("width", &layout.width),
+                        ("height", &layout.height),
+                        ("background", &layout.background),
+                        ("items", &layout.items),
+                    ],
+                ),
+                Err(e) => record(out, "DiagramError", &[("message", &e.message)]),
+            }
+        }
+    }
+
+    impl Kt for DiagramItem {
+        fn kt(&self, out: &mut String) {
+            match self {
+                DiagramItem::Path {
+                    commands,
+                    fill,
+                    stroke,
+                } => record(
+                    out,
+                    "Path",
+                    &[("commands", commands), ("fill", fill), ("stroke", stroke)],
+                ),
+                DiagramItem::Text(text) => record(
+                    out,
+                    "Text",
+                    &[
+                        ("x", &text.x),
+                        ("y", &text.y),
+                        ("size", &text.size),
+                        ("anchor", &text.anchor),
+                        ("angle", &text.angle),
+                        ("color", &text.color),
+                        ("maxWidth", &text.max_width),
+                        ("runs", &text.runs),
+                    ],
+                ),
+            }
+        }
+    }
+
+    impl Kt for TextAnchor {
+        fn kt(&self, out: &mut String) {
+            out.push_str(&format!("{self:?}").to_uppercase());
+        }
+    }
+
+    impl Kt for TextRun {
+        fn kt(&self, out: &mut String) {
+            record(
+                out,
+                "DiagramTextRun",
+                &[
+                    ("text", &self.text),
+                    ("bold", &self.bold),
+                    ("italic", &self.italic),
+                    ("underline", &self.underline),
+                ],
+            );
+        }
+    }
+
+    impl Kt for DiagramStroke {
+        fn kt(&self, out: &mut String) {
+            record(
+                out,
+                "DiagramStroke",
+                &[
+                    ("color", &self.color),
+                    ("width", &self.width),
+                    ("dash", &self.dash),
+                    ("round", &self.round),
+                ],
+            );
+        }
+    }
+
+    impl Kt for DiagramPathCommand {
+        fn kt(&self, out: &mut String) {
+            math_command(self).kt(out);
+        }
+    }
+
     impl Kt for CodeToken {
         fn kt(&self, out: &mut String) {
             record(
@@ -1053,7 +1277,7 @@ mod golden {
             .iter()
             .map(|b| std::mem::discriminant(&b.kind))
             .collect();
-        assert_eq!(kinds.len(), 10);
+        assert_eq!(kinds.len(), 11);
         golden.push(&doc);
         golden.push(&crate::parse(String::new(), None));
         golden.check("document");
@@ -1168,6 +1392,87 @@ mod golden {
         });
         golden.push(&layout);
         golden.push(&crate::math_layout(r"\frac{1}{".into(), false));
+
+        // The same for diagrams.
+        let diagram: Result<DiagramLayout, DiagramError> = Ok(DiagramLayout {
+            kind: "Flowchart".into(),
+            label: "Flowchart. 开始".into(),
+            width: 120.0,
+            height: 60.5,
+            background: 0xFFFF_FFFF,
+            items: vec![
+                DiagramItem::Path {
+                    commands: vec![
+                        DiagramPathCommand::MoveTo { x: 0.0, y: 0.0 },
+                        DiagramPathCommand::LineTo { x: 10.0, y: 0.5 },
+                        DiagramPathCommand::CubicTo {
+                            x1: 1.5,
+                            y1: 0.5,
+                            x2: 2.0,
+                            y2: 1.0,
+                            x: 2.0,
+                            y: 1.5,
+                        },
+                        DiagramPathCommand::QuadTo {
+                            x1: 1.0,
+                            y1: 2.0,
+                            x: 0.0,
+                            y: 1.5,
+                        },
+                        DiagramPathCommand::Close,
+                    ],
+                    fill: Some(0xECEC_FFFF),
+                    stroke: Some(DiagramStroke {
+                        color: 0x3333_33FF,
+                        width: 1.5,
+                        dash: vec![2.0, 4.0],
+                        round: true,
+                    }),
+                },
+                DiagramItem::Path {
+                    commands: vec![DiagramPathCommand::MoveTo { x: 1.0, y: 1.0 }],
+                    fill: None,
+                    stroke: None,
+                },
+                DiagramItem::Text(DiagramText {
+                    x: 60.0,
+                    y: 30.0,
+                    size: 14.0,
+                    anchor: TextAnchor::Middle,
+                    angle: -90.0,
+                    color: 0x1C1B_1FFF,
+                    max_width: Some(52.0),
+                    runs: vec![
+                        TextRun {
+                            text: "开".into(),
+                            bold: true,
+                            ..TextRun::default()
+                        },
+                        TextRun {
+                            text: "始".into(),
+                            italic: true,
+                            underline: true,
+                            ..TextRun::default()
+                        },
+                    ],
+                }),
+                DiagramItem::Text(DiagramText {
+                    x: 1.0,
+                    y: 2.0,
+                    size: 12.0,
+                    anchor: TextAnchor::End,
+                    angle: 0.0,
+                    color: 0xFF,
+                    max_width: None,
+                    runs: vec![],
+                }),
+            ],
+        });
+        golden.push(&diagram);
+        golden.push(&crate::diagram_layout(
+            "nope".into(),
+            crate::DiagramPalette::LIGHT,
+        ));
         golden.check("other");
     }
 

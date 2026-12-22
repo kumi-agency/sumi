@@ -44,15 +44,24 @@ public enum DocumentPDF {
     }
     #elseif canImport(AppKit)
     /// A PDF of `html` on pages of `pageSize`.
+    ///
+    /// The text system reads the page, and it leaves out inline SVG, so the
+    /// diagrams are put in as images: the `diagrams`, in order, or their
+    /// SVG when there are not as many as in the page.
     @MainActor
-    public static func make(html: String, pageSize: CGSize = letter) throws -> Data {
-        guard let text = NSAttributedString(
-            html: Data(html.utf8),
+    public static func make(html: String, pageSize: CGSize = letter, diagrams: [NSImage] = []) throws -> Data {
+        let (page, svgs) = takeDiagrams(from: html)
+        guard let text = NSMutableAttributedString(
+            html: Data(page.utf8),
             options: [.characterEncoding: String.Encoding.utf8.rawValue],
             documentAttributes: nil
         ) else { throw Failure.layout }
 
         let width = pageSize.width - 2 * margin
+        let images = diagrams.count == svgs.count ? diagrams : svgs.map { NSImage(data: Data($0.utf8)) ?? NSImage() }
+        for (n, image) in images.enumerated() {
+            insert(image, at: placeholder(n), in: text, fitting: CGSize(width: width, height: pageSize.height - 2 * margin))
+        }
         let view = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: pageSize.height))
         view.textContainerInset = .zero
         view.textContainer?.lineFragmentPadding = 0
@@ -79,6 +88,46 @@ public enum DocumentPDF {
         operation.showsProgressPanel = false
         guard operation.run() else { throw Failure.layout }
         return try Data(contentsOf: url)
+    }
+
+    /// Stands for diagram `n` while the text system reads the page.
+    private static func placeholder(_ n: Int) -> String { "\u{E000}diagram-\(n)\u{E001}" }
+
+    /// `html` with a paragraph in place of each diagram, and the diagrams'
+    /// SVG.
+    static func takeDiagrams(from html: String) -> (html: String, svgs: [String]) {
+        var page = ""
+        var svgs: [String] = []
+        var rest = html[...]
+        while let start = rest.range(of: "<figure class=\"diagram\">"),
+              let end = rest.range(of: "</figure>", range: start.upperBound..<rest.endIndex) {
+            page += rest[..<start.lowerBound]
+            page += "<p>\(placeholder(svgs.count))</p>"
+            svgs.append(String(rest[start.upperBound..<end.lowerBound]))
+            rest = rest[end.upperBound...]
+        }
+        return (page + rest, svgs)
+    }
+
+    /// Replaces `placeholder` with `image`, centered and small enough for
+    /// one page.
+    private static func insert(
+        _ image: NSImage, at placeholder: String, in text: NSMutableAttributedString, fitting room: CGSize
+    ) {
+        let range = (text.string as NSString).range(of: placeholder)
+        guard range.location != NSNotFound else { return }
+        let size = image.size
+        // Room for the line's own leading.
+        let scale = min(1, room.width / max(size.width, 1), (room.height - 24) / max(size.height, 1))
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        attachment.bounds = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.paragraphSpacing = 12
+        let line = NSMutableAttributedString(attachment: attachment)
+        line.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: line.length))
+        text.replaceCharacters(in: range, with: line)
     }
     #endif
 }

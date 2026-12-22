@@ -162,6 +162,34 @@ pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_mathLayout(
     })
 }
 
+/// The colors are `0xRRGGBBAA`.
+#[no_mangle]
+pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_diagramLayout(
+    env: JNIEnv,
+    _class: JClass,
+    source: JByteArray,
+    text: jint,
+    secondary_text: jint,
+    background: jint,
+    accent: jint,
+    line: jint,
+) -> jbyteArray {
+    let Some(source) = string(&env, &source) else {
+        return ptr::null_mut();
+    };
+    respond(&env, || {
+        // The bits are the same as unsigned numbers.
+        let palette = crate::DiagramPalette {
+            text: text as u32,
+            secondary_text: secondary_text as u32,
+            background: background as u32,
+            accent: accent as u32,
+            line: line as u32,
+        };
+        Ok(flat::encode(&crate::diagram_layout(source, palette)))
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_agency_kumi_sumi_ffi_SumiNative_highlightLanguages(
     env: JNIEnv,

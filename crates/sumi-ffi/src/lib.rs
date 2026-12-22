@@ -86,6 +86,9 @@ pub enum BlockKind {
     /// A formula on a line of its own; `text.raw` holds the LaTeX source.
     /// Lay it out with [`math_layout`] in display style.
     Math,
+    /// A Mermaid diagram; `text.raw` holds its source. Lay it out with
+    /// [`diagram_layout`].
+    Diagram,
     /// A GFM table.
     Table {
         alignments: Vec<Alignment>,
@@ -179,6 +182,9 @@ pub struct ParseOptions {
     pub highlight_code: bool,
     /// Recognize LaTeX math: `$...$`, `$$...$$` and `math` code blocks.
     pub math: bool,
+    /// Turn `mermaid` code blocks into [`BlockKind::Diagram`] blocks. While
+    /// streaming, a block stays a code block until its fence is closed.
+    pub diagrams: bool,
 }
 
 /// An incremental update from [`StreamParser`].
@@ -266,6 +272,8 @@ pub(crate) const OPTIMISTIC_INLINE: u32 = 2;
 pub(crate) const HIGHLIGHT_CODE: u32 = 4;
 /// Option bit: [`ParseOptions::math`].
 pub(crate) const MATH: u32 = 8;
+/// Option bit: [`ParseOptions::diagrams`].
+pub(crate) const DIAGRAMS: u32 = 16;
 
 /// The options that the option bits of the C and JNI exports stand for.
 /// Unknown bits are ignored.
@@ -280,6 +288,7 @@ pub(crate) fn options_from_flags(flags: u32) -> Option<ParseOptions> {
         optimistic_inline: flags & OPTIMISTIC_INLINE != 0,
         highlight_code: flags & HIGHLIGHT_CODE != 0,
         math: flags & MATH != 0,
+        diagrams: flags & DIAGRAMS != 0,
     })
 }
 
@@ -318,8 +327,22 @@ pub fn math_layout(latex: String, display: bool) -> Result<MathLayout, MathError
     sumi_math::layout(&latex, display)
 }
 
+pub use sumi_diagram::{
+    DiagramError, DiagramItem, DiagramLayout, DiagramText, Palette as DiagramPalette,
+    PathCommand as DiagramPathCommand, Stroke as DiagramStroke, TextAnchor, TextRun,
+};
+
+/// Lays out a Mermaid diagram, the text of a [`BlockKind::Diagram`] block,
+/// in the colors of `palette`. See [`sumi_diagram::layout`].
+pub fn diagram_layout(
+    source: String,
+    palette: DiagramPalette,
+) -> Result<DiagramLayout, DiagramError> {
+    sumi_diagram::layout(&source, &palette)
+}
+
 /// `markdown` as one self-contained HTML page titled `title`, read as
-/// SumiApp reads it (with math) and with highlighted code: see
+/// SumiApp reads it (with math and diagrams) and with highlighted code: see
 /// [`sumi_html::render_page`]. `css`, when not empty, replaces the built-in
 /// style sheet; `print` keeps its light look alone, for paper and PDF.
 pub fn render_html(markdown: String, title: String, css: String, print: bool) -> String {
@@ -577,6 +600,7 @@ impl From<ParseOptions> for sumi_core::ParseOptions {
             },
             optimistic_inline: o.optimistic_inline,
             math: o.math,
+            diagrams: o.diagrams,
         }
     }
 }
@@ -623,6 +647,7 @@ impl From<sumi_core::BlockKind> for BlockKind {
             K::HtmlBlock => Self::HtmlBlock,
             K::ThematicBreak => Self::ThematicBreak,
             K::Math => Self::Math,
+            K::Diagram => Self::Diagram,
             K::Table {
                 alignments,
                 header,

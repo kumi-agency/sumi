@@ -23,7 +23,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
 /**
- * A match of a find: a range of the text of one row, or of one table cell.
+ * A match of a find: a range of the text of one row, one table cell or one
+ * label of a diagram.
  */
 @Immutable
 data class SumiMatch(
@@ -31,7 +32,10 @@ data class SumiMatch(
     val itemId: ULong,
     /** The row of the item in the list the [SumiFindIndex] was built from. */
     val row: Int,
-    /** The cell of a table, counted row by row from the header row; 0 for other rows. */
+    /**
+     * The cell of a table, counted row by row from the header row, or the
+     * label of a diagram, in the order they are drawn; 0 for other rows.
+     */
     val cell: Int,
     /** Where the match starts in the text of its row or cell, in UTF-16 code units. */
     val start: Int,
@@ -55,7 +59,7 @@ data class SumiFindResult(
  * The text of a rendered document that a find searches.
  *
  * It holds the text of each paragraph, heading, list item, code block and
- * raw HTML block, and of each table cell, as the rows show it. Each of
+ * raw HTML block, and of each table cell and diagram label, as the rows show it. Each of
  * these is searched on its own, so a match never runs from one block or
  * cell into the next. Rules and images have no text; with [images], the
  * alternative text of images inside a line is not searched either, because
@@ -155,7 +159,8 @@ class SumiFindIndex(items: List<SumiItem>, images: Boolean = false) {
 
 /**
  * The texts of [item] that a find searches, with their cell numbers: one for
- * a row of text or code, one per cell for a table, none for rules and images.
+ * a row of text or code, one per cell for a table, one per label for a
+ * diagram, none for rules and images.
  */
 internal fun searchableTexts(item: SumiItem): List<Pair<Int, String>> = when (val kind = item.kind) {
     SumiItemKind.Paragraph, is SumiItemKind.Heading, SumiItemKind.Html, is SumiItemKind.Code ->
@@ -166,6 +171,8 @@ internal fun searchableTexts(item: SumiItem): List<Pair<Int, String>> = when (va
             List(columns) { c -> (r * columns + c) to (row.getOrNull(c)?.raw ?: "") }
         }
     }
+    is SumiItemKind.Diagram ->
+        SumiDiagram.labels(kind.source)?.mapIndexed { i, label -> i to label } ?: listOf(0 to kind.source)
     SumiItemKind.Rule, is SumiItemKind.Image, is SumiItemKind.Math -> emptyList()
 }
 

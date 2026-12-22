@@ -17,4 +17,6 @@
     --variable: #ffa657;
     --property: #79c0ff;
   }
+  .diagram-light { display: none; }
+  .diagram-dark { display: inline; }
 }

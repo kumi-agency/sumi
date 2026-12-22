@@ -1,0 +1,31 @@
+[package]
+name = "sumi-diagram"
+description = "Mermaid diagrams for Sumi: a diagram's source as a flat list of paths and texts, for native drawing."
+readme = "../../README.md"
+keywords = ["mermaid", "diagram", "flowchart", "markdown"]
+categories = ["text-processing", "rendering"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["layout"]
+# The layout engine, about 1.8 MB of native code. Without it the types stay
+# and `layout` returns an error, so that bindings can leave diagrams out.
+layout = ["dep:mermaid-svg"]
+
+[dependencies]
+# mermaid-svg (MIT): Mermaid's diagram types laid out in pure Rust, written
+# as SVG, which `svg` reads back. It reads the subset of SVG that this
+# version writes, so the version is pinned; look at the tests' samples again
+# when you change it.
+mermaid-svg = { version = "=0.8.0", optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

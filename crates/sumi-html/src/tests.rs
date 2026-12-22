@@ -167,3 +167,36 @@ fn raw_html_in_the_document_is_kept() {
     let out = html("<details><summary>More</summary>\n\nHidden.\n\n</details>\n");
     assert!(out.contains("<details><summary>More</summary>"), "{out}");
 }
+
+#[test]
+fn mermaid_blocks_are_drawn() {
+    let source = "```mermaid\nflowchart LR\n A[开始] --> B\n```\n";
+    let page = render_page(source, &HtmlOptions::new("t"));
+    assert_eq!(page.matches("<svg ").count(), 2, "a light and a dark one");
+    assert!(page.contains("<figure class=\"diagram\"><span class=\"diagram-light\"><svg "));
+    assert!(page.contains(">开始</text>"));
+    assert!(!page.contains("language-mermaid"));
+
+    let print = HtmlOptions {
+        print: true,
+        ..HtmlOptions::new("t")
+    };
+    let page = render_page(source, &print);
+    assert_eq!(page.matches("<svg ").count(), 1, "the light one alone");
+    assert!(page.contains("<figure class=\"diagram\"><svg "));
+
+    let off = HtmlOptions {
+        diagrams: false,
+        ..HtmlOptions::new("t")
+    };
+    assert!(render_fragment(source, &off).starts_with("<pre><code class=\"language-mermaid\">"));
+}
+
+#[test]
+fn a_diagram_with_a_mistake_stays_code() {
+    let html = render_fragment("```mermaid\nnope <b>\n```\n", &HtmlOptions::new("t"));
+    assert_eq!(
+        html,
+        "<pre><code class=\"language-mermaid\">nope &lt;b&gt;\n</code></pre>\n"
+    );
+}

@@ -5,11 +5,15 @@ import agency.kumi.sumi.app.reader.ReaderDocument
 import agency.kumi.sumi.app.reader.SearchHit
 import agency.kumi.sumi.app.reader.SearchPiece
 import agency.kumi.sumi.ffi.parse
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+// Diagrams keep their labels in an Android cache, which needs Robolectric.
+@RunWith(AndroidJUnit4::class)
 class FolderSearchTest {
     private fun piece(text: String, block: Long = 1, heading: String? = null) = SearchPiece(block.toULong(), text, heading)
 
@@ -66,6 +70,17 @@ class FolderSearchTest {
         val hit = FolderSearch.search("two", listOf(piece("one two three"))).first.single()
         assertEquals("one two three", hit.snippet)
         assertEquals(4, hit.matchStart)
+    }
+
+    @Test
+    fun searchesTheLabelsOfDiagrams() {
+        val document = parse(
+            "```mermaid\nflowchart LR\n  A[Kettle] --> B[Teapot]\n```\n\n```mermaid\nbroken kettle\n```\n",
+            ReaderDocument.parseOptions,
+        )
+        val pieces = FolderSearch.pieces(document)
+        assertEquals(listOf("Kettle", "broken kettle"), FolderSearch.search("kettle", pieces).first.map { it.snippet })
+        assertEquals(0, FolderSearch.search("flowchart", pieces).second)
     }
 
     @Test

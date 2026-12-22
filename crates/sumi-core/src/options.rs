@@ -39,4 +39,13 @@ pub struct ParseOptions {
     ///
     /// Off by default: with it off, dollar signs are plain text.
     pub math: bool,
+    /// Turn fenced code blocks with the language `mermaid` into
+    /// [`BlockKind::Diagram`](crate::BlockKind::Diagram) blocks.
+    ///
+    /// While streaming, a block whose closing fence has not arrived yet
+    /// stays a code block, so that a diagram appears once, when it is
+    /// complete, instead of being laid out again for every chunk.
+    ///
+    /// Off by default.
+    pub diagrams: bool,
 }

@@ -17,12 +17,12 @@ name = "stream_bench"
 required-features = ["capi"]
 
 [features]
-default = ["capi", "highlight", "math"]
+default = ["capi", "highlight", "math", "diagrams"]
 # C exports (include/sumi_ffi.h) for the hand-written Swift bindings on Apple
 # platforms.
 capi = []
 # JNI exports for the hand-written Kotlin bindings on Android. Android builds
-# use `--no-default-features --features jni,highlight,math`, without the C exports.
+# use `--no-default-features --features jni,highlight,math,diagrams`, without the C exports.
 jni = ["dep:jni"]
 # Syntax highlighting for every language. To keep only some languages, build
 # with `--no-default-features --features sumi-highlight/rust,sumi-highlight/swift`.
@@ -31,6 +31,10 @@ highlight = ["sumi-highlight/all"]
 # Without it `math_layout` returns an error, and the views show formulas as
 # their source.
 math = ["sumi-math/layout"]
+# Layout of Mermaid diagrams (`diagram_layout`), about 1.8 MB of native code.
+# Without it `diagram_layout` returns an error, and the views show diagrams
+# as code.
+diagrams = ["sumi-diagram/layout"]
 
 # The workspace lints, except that `unsafe_code` is denied rather than
 # forbidden, so that the C and JNI modules alone can allow it.
@@ -44,6 +48,7 @@ print_stdout = "warn"
 
 [dependencies]
 sumi-core = { workspace = true }
+sumi-diagram = { workspace = true }
 sumi-highlight = { workspace = true }
 sumi-html = { workspace = true }
 sumi-math = { workspace = true, default-features = false }

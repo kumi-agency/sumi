@@ -3,8 +3,8 @@ import Foundation
 /// The searchable text of a rendered document, seen as one string.
 ///
 /// The string is made of pieces, in the order they are shown: the text of
-/// each text and code row, and the text of each cell of a table row, row by
-/// row. Image rows and rules have no piece. Search for matches within one
+/// each text and code row, the text of each cell of a table row, row by row,
+/// and the labels of a diagram. Image rows and rules have no piece. Search for matches within one
 /// piece at a time, so that a match never runs from one block or cell into
 /// the next.
 ///
@@ -12,12 +12,13 @@ import Foundation
 /// index is a snapshot: its pieces are immutable, so it can be read from any
 /// thread.
 public final class SumiTextIndex: @unchecked Sendable {
-    /// One piece of the string: the text shown by one text view.
+    /// One piece of the string: the text shown by one text view, or one
+    /// label of a diagram.
     public struct Piece {
         /// The row of the item in the rendered rows.
         public let row: Int
-        /// The cell of a table row, counted row by row from the header;
-        /// 0 for other rows.
+        /// The cell of a table row, counted row by row from the header, or
+        /// the label of a diagram; 0 for other rows.
         public let cell: Int
         /// Where the piece starts in the whole string.
         public let location: Int
@@ -63,13 +64,15 @@ public final class SumiTextIndex: @unchecked Sendable {
         length = location
     }
 
-    /// The texts of `item` that can be searched, one per text view.
+    /// The texts of `item` that can be searched, one per text view or label.
     public static func texts(of item: SumiItem) -> [NSAttributedString] {
         switch item.kind {
         case .text, .code:
             return [item.text]
         case .table:
             return item.table?.rows.flatMap { $0 } ?? []
+        case .diagram:
+            return item.diagram?.texts ?? []
         case .image, .rule:
             return []
         }

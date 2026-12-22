@@ -63,6 +63,25 @@ final class SumiFFITests: XCTestCase {
         XCTAssertEqual(MathFont.allCases.filter { $0.name != nil }.count, 19)
     }
 
+    func testDiagrams() throws {
+        let markdown = "```mermaid\nflowchart LR\n  A[开始] --> B{OK?}\n```\n"
+        XCTAssertEqual(parse(markdown: markdown).blocks[0].kind, .codeBlock(language: "mermaid", fenced: true))
+        let block = parse(markdown: markdown, options: ParseOptions(softBreak: .space, diagrams: true)).blocks[0]
+        XCTAssertEqual(block.kind, .diagram)
+        XCTAssertEqual(block.text.raw, "flowchart LR\n  A[开始] --> B{OK?}")
+
+        let palette = DiagramPalette(
+            text: 0xFFFF_FFFF, secondaryText: 0xAAAA_AAFF, background: 0x1010_10FF, accent: 0x66AA_FFFF, line: 0x8080_80FF)
+        let layout = try diagramLayout(source: block.text.raw, palette: palette)
+        XCTAssertEqual(layout.kind, "Flowchart")
+        XCTAssertEqual(layout.background, palette.background)
+        XCTAssertGreaterThan(layout.width, layout.height)
+        XCTAssertTrue(layout.items.contains { if case .text(let text) = $0 { return text.text == "开始" } else { return false } })
+        XCTAssertThrowsError(try diagramLayout(source: "nope", palette: palette)) { error in
+            XCTAssertTrue(error is DiagramError)
+        }
+    }
+
     func testBridgedStrings() {
         // An NSString is not stored as UTF-8, so it is converted first.
         let markdown = NSString(string: "## 見出し 👋\n\n~~x~~") as String
@@ -239,6 +258,7 @@ final class SumiFFITests: XCTestCase {
             case 0: return try decode(data) { try $0.codeTokens() }
             case 1: return try decode(data) { try $0.strings() }
             case 6, 7: return try decode(data) { try $0.mathResult() }
+            case 8, 9: return try decode(data) { try $0.diagramResult() }
             default: return try decode(data) { try $0.optional { try $0.string() } }
             }
         }
@@ -323,6 +343,7 @@ extension BlockKind: Kt {
         case .htmlBlock: return "HtmlBlock"
         case .thematicBreak: return "ThematicBreak"
         case .math: return "Math"
+        case .diagram: return "Diagram"
         case let .table(alignments, header, rows):
             return record("Table", ["alignments": alignments, "header": header, "rows": rows])
         }
@@ -404,13 +425,64 @@ extension TokenEdit: Kt {
     var kt: String { record("TokenEdit", ["fromUtf16": fromUtf16, "tokens": tokens]) }
 }
 
-extension Result: Kt where Success == MathLayout, Failure == MathError {
+extension Result: Kt where Success: Kt, Failure: Kt {
     var kt: String {
         switch self {
         case let .success(layout): return layout.kt
-        case let .failure(error): return record("MathError", ["message": error.message])
+        case let .failure(error): return error.kt
         }
     }
+}
+
+extension MathError: Kt {
+    var kt: String { record("MathError", ["message": message]) }
+}
+
+extension DiagramError: Kt {
+    var kt: String { record("DiagramError", ["message": message]) }
+}
+
+extension DiagramLayout: Kt {
+    var kt: String {
+        record(
+            "DiagramLayout",
+            [
+                "kind": kind, "label": label, "width": width, "height": height, "background": background,
+                "items": items,
+            ]
+        )
+    }
+}
+
+extension DiagramItem: Kt {
+    var kt: String {
+        switch self {
+        case let .path(commands, fill, stroke):
+            return record("Path", ["commands": commands, "fill": fill, "stroke": stroke])
+        case let .text(text):
+            return record(
+                "Text",
+                [
+                    "x": text.x, "y": text.y, "size": text.size, "anchor": text.anchor, "angle": text.angle,
+                    "color": text.color, "maxWidth": text.maxWidth, "runs": text.runs,
+                ]
+            )
+        }
+    }
+}
+
+extension TextAnchor: Kt {
+    var kt: String { "\(self)".uppercased() }
+}
+
+extension DiagramTextRun: Kt {
+    var kt: String {
+        record("DiagramTextRun", ["text": text, "bold": bold, "italic": italic, "underline": underline])
+    }
+}
+
+extension DiagramStroke: Kt {
+    var kt: String { record("DiagramStroke", ["color": color, "width": width, "dash": dash, "round": round]) }
 }
 
 extension MathLayout: Kt {

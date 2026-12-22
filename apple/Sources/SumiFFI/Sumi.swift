@@ -26,10 +26,10 @@ public func setTaskChecked(markdown: String, blockId: UInt64, checked: Bool) -> 
 }
 
 /// `markdown` as one self-contained HTML page titled `title`, read as
-/// SumiApp reads it (with math) and with highlighted code. Headings get
-/// GitHub-style ids, and the built-in style sheet follows light and dark
-/// mode; `css` replaces it when given. `forPrint` keeps its light look
-/// alone, for paper and PDF.
+/// SumiApp reads it (with math and diagrams) and with highlighted code.
+/// Headings get GitHub-style ids, and the built-in style sheet follows light
+/// and dark mode; `css` replaces it when given. `forPrint` keeps its light
+/// look alone, for paper and PDF.
 public func renderHtml(markdown: String, title: String, css: String? = nil, forPrint: Bool = false) -> String {
     let response = withUTF8(markdown) { markdown, markdownLen in
         withUTF8(title) { title, titleLen in
@@ -64,6 +64,21 @@ public func highlightLanguages() -> [String] {
 public func mathLayout(latex: String, display: Bool) throws -> MathLayout {
     let response = withUTF8(latex) { sumi_math_layout($0, $1, display) }
     return try takeValue(response) { try $0.mathResult() }.get()
+}
+
+/// Lays out a Mermaid diagram, the text of a ``BlockKind/diagram`` block, in
+/// the colors of `palette`. Throws ``DiagramError`` when the source has a
+/// mistake, or is of a kind that is not supported; show it as code then.
+///
+/// Most take a few milliseconds, but one with hundreds of nodes can take a
+/// second.
+public func diagramLayout(source: String, palette: DiagramPalette) throws -> DiagramLayout {
+    let colors = SumiDiagramPalette(
+        text: palette.text, secondary_text: palette.secondaryText, background: palette.background,
+        accent: palette.accent, line: palette.line
+    )
+    let response = withUTF8(source) { sumi_diagram_layout($0, $1, colors) }
+    return try takeValue(response) { try $0.diagramResult() }.get()
 }
 
 /// Incremental parser for streaming Markdown, such as LLM output.
@@ -150,6 +165,7 @@ private func flags(_ options: ParseOptions?) -> UInt32 {
     if options.optimisticInline { flags |= UInt32(SUMI_OPTIMISTIC_INLINE) }
     if options.highlightCode { flags |= UInt32(SUMI_HIGHLIGHT_CODE) }
     if options.math { flags |= UInt32(SUMI_MATH) }
+    if options.diagrams { flags |= UInt32(SUMI_DIAGRAMS) }
     return flags
 }
 

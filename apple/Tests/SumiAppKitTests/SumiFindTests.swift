@@ -264,5 +264,41 @@ final class SumiFindTests: XCTestCase {
         XCTAssertGreaterThan(inside, 20, "no glyphs drawn in \(rect)")
         XCTAssertEqual(outside, 0)
     }
+
+    func testFindsTheLabelsOfADiagram() throws {
+        let steps = (1...14).map { "  A\($0)[Step number \($0)] --> A\($0 + 1)" }.joined(separator: "\n")
+        let filler = String(repeating: "Some words to scroll past.\n\n", count: 40)
+        let markdown = "A needle.\n\n\(filler)```mermaid\nflowchart LR\n\(steps)\n  A15[a needle]\n```\n"
+        let view = makeView("")
+        view.setBlocks(parse(markdown: markdown, options: ParseOptions(softBreak: .space, diagrams: true)).blocks)
+        view.layoutSubtreeIfNeeded()
+        let index = view.searchIndex
+        let matches = index.ranges(of: "needle")
+        XCTAssertEqual(matches.count, 2)
+        let match = try XCTUnwrap(matches.last)
+
+        // The first match is selected in a text that has the focus.
+        view.selectedRanges = [NSValue(range: matches[0])]
+        view.scrollRangeToVisible(matches[0])
+        var effective = NSRange()
+        let textView = view.contentView(at: matches[0].location, effectiveCharacterRange: &effective)
+        XCTAssertTrue(view.window?.makeFirstResponder(textView) ?? false)
+
+        view.selectedRanges = [NSValue(range: match)]
+        view.scrollRangeToVisible(match)
+        view.layoutSubtreeIfNeeded()
+        let content = view.contentView(at: match.location, effectiveCharacterRange: &effective)
+        XCTAssertTrue(NSLocationInRange(match.location, effective))
+        let rect = try XCTUnwrap(view.rects(forCharacterRange: match)?.first).rectValue
+        XCTAssertGreaterThan(rect.width, 10)
+        XCTAssertTrue(content.bounds.contains(rect), "\(rect) outside \(content.bounds)")
+        XCTAssertTrue(content.visibleRect.intersects(rect), "\(rect) scrolled away in \(content.visibleRect)")
+        // The next search goes on from here, not from the focused text.
+        XCTAssertEqual(view.firstSelectedRange, match)
+        // Draws the match without a window server's help.
+        let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        content.cacheDisplay(in: content.bounds, to: bitmap)
+        view.drawCharacters(in: match, forContentView: content)
+    }
 }
 #endif

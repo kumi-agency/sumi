@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use sumi_core::{ParseOptions, SoftBreak, StreamParser};
+use sumi_core::{parse_with_options, BlockKind, ParseOptions, SoftBreak, StreamParser};
 
 fn options() -> Vec<ParseOptions> {
     vec![
@@ -20,6 +20,7 @@ fn options() -> Vec<ParseOptions> {
         ParseOptions {
             optimistic_inline: true,
             math: true,
+            diagrams: true,
             ..ParseOptions::default()
         },
     ]
@@ -55,6 +56,7 @@ fn fixtures_random_micro_batches() {
             let chunks = chunk_by_sizes(&text, &sizes);
             let options = ParseOptions {
                 math: seed % 2 == 1,
+                diagrams: seed % 2 == 1,
                 ..ParseOptions::default()
             };
             assert_stream_eq(&name, &text, &chunks, &options);
@@ -258,4 +260,48 @@ fn optimistic_inline_leaves_finished_blocks_alone() {
     // Opening a code span at the start of a line must not turn into a fence.
     let block = optimistic_last("``");
     assert_eq!(block.kind, sumi_core::BlockKind::Paragraph);
+}
+
+#[test]
+fn diagrams_appear_when_their_fence_closes() {
+    let options = ParseOptions {
+        diagrams: true,
+        ..ParseOptions::default()
+    };
+    let code = BlockKind::CodeBlock {
+        language: Some("mermaid".to_owned()),
+        fenced: true,
+    };
+    for (open, middle, close) in [
+        ("```mermaid\n", "graph TD\n A-->B\n", "```"),
+        ("~~~~ Mermaid\n", "graph TD\n~~~\n", "~~~~"),
+        ("- a\n\n  ```mermaid\n", "  pie\n", "  ```"),
+        ("> ```mermaid\n", "> pie\n", "> ```\n"),
+    ] {
+        let mut parser = StreamParser::new(options.clone());
+        let last = |parser: &StreamParser| parser.document().blocks.pop().unwrap();
+        parser.push_delta(open).unwrap();
+        assert_eq!(last(&parser).kind, code, "{open:?}");
+        for chunk in chunk_by_char(middle) {
+            parser.push_delta(chunk).unwrap();
+            assert_eq!(last(&parser).kind, code, "{open:?}");
+        }
+        let id = last(&parser).id;
+        let mut blocks = parser.document().blocks;
+        let patch = parser.push_delta(close).unwrap();
+        patch.apply(&mut blocks);
+        assert_eq!(blocks, parser.document().blocks);
+        assert_eq!(last(&parser).kind, BlockKind::Diagram, "{open:?}");
+        assert_eq!(last(&parser).id, id);
+    }
+
+    // A fence that never closes runs to the end of the text, as always.
+    let mut parser = StreamParser::new(options.clone());
+    parser.push_delta("```mermaid\npie").unwrap();
+    parser.finish().unwrap();
+    assert_eq!(
+        parser.document(),
+        parse_with_options("```mermaid\npie", &options)
+    );
+    assert_eq!(parser.document().blocks[0].kind, BlockKind::Diagram);
 }

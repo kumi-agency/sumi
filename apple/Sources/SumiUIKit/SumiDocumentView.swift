@@ -12,7 +12,8 @@ import UIKit
 public final class SumiDocumentView: UIView {
     /// Called when a link is tapped. If `nil`, the system opens the link.
     public var onLinkTap: ((URL) -> Void)?
-    /// Called by a code block's copy button with the code and its language.
+    /// Called by a code block's copy button with the code and its language,
+    /// and by a diagram's Copy menu item with its source and `mermaid`.
     /// If `nil`, the code is copied to the general pasteboard.
     public var onCodeCopy: ((String, String?) -> Void)?
     /// Called when a task list box is tapped, with the list item's block
@@ -73,8 +74,8 @@ public final class SumiDocumentView: UIView {
 
     private let renderer: SumiRenderer
     private var appliedSizeCategory: UIContentSizeCategory?
-    /// The light or dark appearance and contrast that formulas were last
-    /// drawn for.
+    /// The light or dark appearance and contrast that formulas and
+    /// diagrams were last drawn for.
     private var appliedAppearance: Int?
     private var sizeObserver: NSObjectProtocol?
     private var items: [UInt64: SumiItem] = [:]
@@ -135,13 +136,13 @@ public final class SumiDocumentView: UIView {
         traits.userInterfaceStyle.rawValue * 16 + traits.accessibilityContrast.rawValue
     }
 
-    /// Draws formulas again in the colors of a new appearance: they are
-    /// images, which do not follow dynamic colors by themselves.
+    /// Draws formulas and diagrams again in the colors of a new appearance:
+    /// they do not follow dynamic colors by themselves.
     private func appearanceDidChange() {
         let appearance = Self.appearance(of: traitCollection)
         guard appearance != appliedAppearance else { return }
         appliedAppearance = appearance
-        guard SumiMath.contains(blocks) else { return }
+        guard SumiMath.contains(blocks) || SumiDiagram.contains(blocks) else { return }
         renderer.invalidateAll()
         reconfigureAll()
     }
@@ -251,6 +252,14 @@ public final class SumiDocumentView: UIView {
         return blocks[start...].lazy.compactMap { self.dataSource.indexPath(for: $0.id) }.first
     }
 
+    private func copy(_ code: String, language: String?) {
+        if let onCodeCopy {
+            onCodeCopy(code, language)
+        } else {
+            UIPasteboard.general.string = code
+        }
+    }
+
     private func reloadAll() {
         let current = blocks
         items.removeAll()
@@ -269,6 +278,7 @@ public final class SumiDocumentView: UIView {
         case .rule: return 2
         case .table: return 3
         case .image: return 4
+        case .diagram: return 5
         }
     }
 
@@ -322,11 +332,13 @@ public final class SumiDocumentView: UIView {
         let code = UICollectionView.CellRegistration<SumiCodeCell, UInt64> { [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
             cell.configure(item, text: self.findText(of: item), theme: self.renderer.theme) { [weak self] code, language in
-                if let handler = self?.onCodeCopy {
-                    handler(code, language)
-                } else {
-                    UIPasteboard.general.string = code
-                }
+                self?.copy(code, language: language)
+            }
+        }
+        let diagram = UICollectionView.CellRegistration<SumiDiagramCell, UInt64> { [weak self] cell, _, id in
+            guard let self, let item = self.items[id] else { return }
+            cell.configure(item, marked: self.findDiagramTexts(of: item), theme: self.renderer.theme) { [weak self] source in
+                self?.copy(source, language: "mermaid")
             }
         }
         let rule = UICollectionView.CellRegistration<SumiRuleCell, UInt64> { [weak self] cell, _, id in
@@ -355,6 +367,7 @@ public final class SumiDocumentView: UIView {
             case 2: return view.dequeueConfiguredReusableCell(using: rule, for: indexPath, item: id)
             case 3: return view.dequeueConfiguredReusableCell(using: table, for: indexPath, item: id)
             case 4: return view.dequeueConfiguredReusableCell(using: image, for: indexPath, item: id)
+            case 5: return view.dequeueConfiguredReusableCell(using: diagram, for: indexPath, item: id)
             default: return view.dequeueConfiguredReusableCell(using: text, for: indexPath, item: id)
             }
         }
@@ -885,6 +898,174 @@ final class SumiImageCell: UICollectionViewCell {
 
     @objc private func tapped() {
         onTap?()
+    }
+}
+
+/// A diagram in a box like that of a code block: centered, shrunk a little
+/// to fit, and scrolling sideways when that is not enough.
+final class SumiDiagramCell: UICollectionViewCell, UIContextMenuInteractionDelegate {
+    private let scrollView = UIScrollView()
+    private let canvas = SumiDiagramCanvas()
+    private var bars: [UIView] = []
+    private var item: SumiItem?
+    private var theme = SumiTheme.default
+    private var onCopy: ((String) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.alwaysBounceVertical = false
+        scrollView.alwaysBounceHorizontal = false
+        scrollView.addSubview(canvas)
+        scrollView.addInteraction(UIContextMenuInteraction(delegate: self))
+        contentView.addSubview(scrollView)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    /// - Parameter marked: labels to show in place of the diagram's at these
+    ///   indexes, with the matches of a find marked.
+    func configure(
+        _ item: SumiItem,
+        marked: [Int: NSAttributedString] = [:],
+        theme: SumiTheme,
+        onCopy: @escaping (String) -> Void
+    ) {
+        if item.id != self.item?.id { scrollView.contentOffset = .zero }
+        self.item = item
+        self.theme = theme
+        self.onCopy = onCopy
+        scrollView.backgroundColor = item.diagram.map { UIColor(cgColor: $0.backgroundColor) }
+        scrollView.layer.cornerRadius = theme.codeCornerRadius
+        canvas.isAccessibilityElement = true
+        canvas.accessibilityLabel = item.diagram?.layout.label
+        canvas.accessibilityTraits = .image
+        canvas.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: "Copy") { [weak self] _ in
+                self?.copySource()
+                return true
+            },
+        ]
+        canvas.show(item.diagram, marked: marked)
+        setNeedsLayout()
+    }
+
+    private func copySource() {
+        if let source = item?.code { onCopy?(source) }
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            UIMenu(children: [
+                UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in self?.copySource() },
+            ])
+        }
+    }
+
+    private var leading: CGFloat { CGFloat(item?.indent ?? 0) * theme.indentWidth }
+
+    /// The diagram's scale and size in a box `width` points wide.
+    private func fit(_ diagram: SumiDiagram, width: CGFloat) -> (scale: CGFloat, size: CGSize) {
+        let scale = diagram.scale(fontSize: theme.bodyFont.pointSize, width: width - 2 * theme.codePadding)
+        return (scale, diagram.size(scale: scale))
+    }
+
+    /// The frame of `range` of the label `cell`, in the collection view
+    /// cell's coordinates, after scrolling the diagram sideways to show it.
+    func findRect(of range: NSRange, cell: Int) -> CGRect? {
+        layoutIfNeeded()
+        guard let rect = item?.diagram?.rect(of: range, inText: cell, scale: canvas.scale) else { return nil }
+        let shown = canvas.convert(rect, to: scrollView)
+        scrollView.scrollRectToVisible(shown.insetBy(dx: -24, dy: 0), animated: false)
+        return scrollView.convert(shown, to: contentView)
+    }
+
+    override func preferredLayoutAttributesFitting(
+        _ attributes: UICollectionViewLayoutAttributes
+    ) -> UICollectionViewLayoutAttributes {
+        guard let item, let diagram = item.diagram else { return attributes }
+        let result = attributes.copy() as! UICollectionViewLayoutAttributes
+        let size = fit(diagram, width: max(1, attributes.size.width - leading)).size
+        result.size.height = ceil(item.spacingBefore + size.height + 2 * theme.codePadding)
+        return result
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let item, let diagram = item.diagram else { return }
+        let pad = theme.codePadding
+        let width = max(1, contentView.bounds.width - leading)
+        let (scale, size) = fit(diagram, width: width)
+        scrollView.frame = CGRect(x: leading, y: item.spacingBefore, width: width, height: size.height + 2 * pad)
+        scrollView.contentSize = CGSize(width: max(width, size.width + 2 * pad), height: size.height + 2 * pad)
+        canvas.frame = CGRect(origin: CGPoint(x: max(pad, (width - size.width) / 2), y: pad), size: size)
+        canvas.scale = scale
+        layoutQuoteBars(&bars, in: contentView, item: item, theme: theme)
+    }
+}
+
+/// Draws a diagram.
+final class SumiDiagramCanvas: UIView {
+    private(set) var diagram: SumiDiagram?
+    private var marked: [Int: NSAttributedString] = [:]
+    /// Points to the diagram's unit.
+    var scale: CGFloat = 1 {
+        didSet { if scale != oldValue { setNeedsDisplay() } }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = true
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func show(_ diagram: SumiDiagram?, marked: [Int: NSAttributedString]) {
+        guard diagram !== self.diagram || marked != self.marked else { return }
+        self.diagram = diagram
+        self.marked = marked
+        setNeedsDisplay()
+    }
+
+    /// The most pixels a diagram is drawn with: 64 MB of them. A larger one
+    /// is drawn less sharp, rather than running out of memory.
+    static let largestArea: CGFloat = 16_000_000
+    /// The longest side of a layer that every GPU can show, in pixels.
+    static let largestSide: CGFloat = 8_192
+
+    /// Pixels to the point for a diagram of `size` on a screen of `screen`.
+    static func contentScale(for size: CGSize, screen: CGFloat) -> CGFloat {
+        let area = max(1, size.width * size.height)
+        return min(screen, (largestArea / area).squareRoot(), largestSide / max(size.width, size.height, 1))
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let screen = window?.screen.scale ?? max(1, traitCollection.displayScale)
+        let wanted = Self.contentScale(for: bounds.size, screen: screen)
+        if abs(contentScaleFactor - wanted) > 0.001 {
+            contentScaleFactor = wanted
+            setNeedsDisplay()
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        setNeedsLayout()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let diagram, let context = UIGraphicsGetCurrentContext() else { return }
+        context.setFillColor(diagram.backgroundColor)
+        context.fill(bounds)
+        diagram.draw(in: context, scale: scale, marked: marked)
     }
 }
 #endif
