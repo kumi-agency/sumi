@@ -134,7 +134,7 @@ public final class SumiDiagram: @unchecked Sendable {
 
     /// A diagram wider than its room shrinks to fit, but not below this;
     /// then it scrolls sideways.
-    private static let smallestFit: CGFloat = 0.6
+    private static let smallestFit: CGFloat = 0.55
 
     /// How much to scale the diagram by in a text of `fontSize` points and
     /// in a space `width` points wide.

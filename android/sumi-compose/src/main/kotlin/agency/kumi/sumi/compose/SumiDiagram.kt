@@ -279,7 +279,7 @@ private class DiagramLine(private val text: DiagramItem.Text) {
 private const val IMMEDIATE_SOURCE = 1000
 
 /** A diagram wider than the screen shrinks to fit, but not below this; then it scrolls. */
-private const val SMALLEST_FIT = 0.6f
+private const val SMALLEST_FIT = 0.55f
 
 /** Compose cannot lay out a node that is much larger than this in both directions. */
 private const val LARGEST_SIDE = 30_000f

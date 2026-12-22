@@ -56,7 +56,7 @@ final class SumiDiagramTests: XCTestCase {
         XCTAssertEqual(diagram.scale(fontSize: 32, width: 10_000), 2)
         let width = CGFloat(diagram.layout.width)
         XCTAssertEqual(diagram.scale(fontSize: 16, width: width * 0.8), 0.8, accuracy: 0.001)
-        XCTAssertEqual(diagram.scale(fontSize: 16, width: width * 0.1), 0.6, accuracy: 0.001)
+        XCTAssertEqual(diagram.scale(fontSize: 16, width: width * 0.1), 0.55, accuracy: 0.001)
     }
 
     func testDrawsShapesAndLabelsUpright() throws {
