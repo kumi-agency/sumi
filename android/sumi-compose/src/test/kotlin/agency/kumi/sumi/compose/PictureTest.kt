@@ -49,7 +49,7 @@ class PictureTest {
                 val v = view!!
                 val bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
                 v.draw(Canvas(bitmap))
-                File("/tmp/pictures/android-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                File("/tmp/pictures/android-$name.jpg").outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 60, it) }
             }
         }
     }

@@ -16,8 +16,10 @@ jobs:
         run: app/apple/scripts/pick-simulators.sh >> "$GITHUB_OUTPUT"
       - run: xcodebuild test -scheme Sumi-Package -only-testing:SumiUIKitTests/PictureTests -destination "id=${{ steps.simulators.outputs.iphone }}" -quiet
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: pictures-apple, path: /tmp/pictures, retention-days: 3 }
+        run: |
+          cd /tmp/pictures
+          for f in *.png; do sips -s format jpeg -s formatOptions 60 "$f" --out "${f%.png}.jpg" >/dev/null; done
+          for f in *.jpg; do base64 -i "$f" | fold -w 3000 | sed "s/^/PIC $f /"; done
   android:
     runs-on: ubuntu-latest
     steps:
@@ -29,5 +31,6 @@ jobs:
       - run: ./gradlew --no-daemon :sumi-compose:testDebugUnitTest --tests '*PictureTest'
         working-directory: android
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: pictures-android, path: /tmp/pictures, retention-days: 3 }
+        run: |
+          cd /tmp/pictures
+          for f in *.jpg; do base64 -w 3000 "$f" | sed "s/^/PIC $f /"; done
