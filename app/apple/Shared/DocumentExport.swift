@@ -41,9 +41,29 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .html:
             return Data(renderHtml(markdown: markdown, title: title).utf8)
         case .pdf:
-            return try DocumentPDF.make(html: renderHtml(markdown: markdown, title: title, forPrint: true))
+            let html = renderHtml(markdown: markdown, title: title, forPrint: true)
+            #if os(macOS)
+            return try DocumentPDF.make(html: html, diagrams: Self.diagrams(in: markdown))
+            #else
+            return try DocumentPDF.make(html: html)
+            #endif
         }
     }
+
+    #if os(macOS)
+    /// The diagrams that `renderHtml` draws in the page, in order.
+    private static func diagrams(in markdown: String) -> [NSImage] {
+        // The colors of the exported page.
+        let palette = DiagramPalette(
+            text: 0x1F23_28FF, secondaryText: 0x5963_6EFF, background: 0xFFFF_FFFF, accent: 0x0969_DAFF,
+            line: 0xD1D9_E0FF
+        )
+        return parse(markdown: markdown, options: ReaderTheme.parseOptions).blocks.compactMap { block in
+            guard block.kind == .diagram else { return nil }
+            return try? SumiDiagram.cached(source: block.text.raw, palette: palette).get().image(scale: 0.8)
+        }
+    }
+    #endif
 
     /// The exported file's name: the document's, with this format's
     /// extension.

@@ -5,10 +5,11 @@ import SumiCore
 // The find bar.
 //
 // `NSTextFinder` searches one string. The document's string is made of the
-// texts of its rows, code blocks and table cells (`SumiTextIndex`), each
-// ending with a search boundary so that a match never runs from one block
-// into the next. Each piece is shown by one text view, which is the
-// content view the finder draws its highlights over. Rows are created only
+// texts of its rows, code blocks, table cells and diagram labels
+// (`SumiTextIndex`), each ending with a search boundary so that a match
+// never runs from one block into the next. Each piece is shown by one text
+// view, or by the view that draws a diagram, which is the content view the
+// finder draws its highlights over. Rows are created only
 // while visible, so the finder asks for content views only after scrolling
 // to a match or for the visible part of the document.
 
@@ -120,23 +121,61 @@ extension SumiDocumentView {
     /// The text view that shows `piece`, laid out, if its row is visible
     /// (or exists, with `onlyVisible` false).
     private func textView(for piece: SumiTextIndex.Piece, onlyVisible: Bool = true) -> NSTextView? {
+        guard let textView = rowView(for: piece, onlyVisible: onlyVisible)?.searchTextView(cell: piece.cell),
+              (textView.string as NSString).length == piece.length
+        else { return nil }
+        return textView
+    }
+
+    /// The view that draws the diagram whose label is `piece`, as
+    /// ``textView(for:onlyVisible:)`` does for texts.
+    private func diagram(for piece: SumiTextIndex.Piece) -> SumiDiagramCanvas? {
+        rowView(for: piece, onlyVisible: true)?.searchDiagram
+    }
+
+    /// The text view or diagram that shows `piece`, if its row is visible.
+    private func pieceView(for piece: SumiTextIndex.Piece) -> NSView? {
+        if let textView = textView(for: piece) { return textView }
+        return diagram(for: piece)
+    }
+
+    /// The row that shows `piece`, laid out.
+    private func rowView(for piece: SumiTextIndex.Piece, onlyVisible: Bool) -> SumiRow? {
         let visible = tableView.rows(in: tableView.visibleRect)
         let isVisible = NSLocationInRange(piece.row, visible)
         guard let rowView = tableView.view(atColumn: 0, row: piece.row, makeIfNecessary: isVisible) as? SumiRow
         else { return nil }
         if onlyVisible, !isVisible { return nil }
         rowView.layoutSubtreeIfNeeded()
-        guard let textView = rowView.searchTextView(cell: piece.cell),
-              (textView.string as NSString).length == piece.length
-        else { return nil }
-        return textView
+        return rowView
     }
 
-    /// Selects `findSelection` in its text view, if that is shown.
+    /// Selects `findSelection` in the diagram that shows it.
+    private func showFindSelection(_ selection: NSRange, local: NSRange, cell: Int, in diagram: SumiDiagramCanvas) {
+        // A row that has the focus would go on being the selection.
+        if let focused = window?.firstResponder as? NSTextView,
+           searchRange(of: focused.selectedRange(), in: focused) != nil {
+            window?.makeFirstResponder(tableView)
+            findSelection = selection
+        }
+        findSelectionView?.setSelectedRange(NSRange(location: 0, length: 0))
+        findSelectionView = nil
+        if findSelectionDiagram !== diagram { findSelectionDiagram?.selection = nil }
+        diagram.selection = local.length > 0 ? (cell, local) : nil
+        findSelectionDiagram = diagram
+    }
+
+    /// Selects `findSelection` in its text view or diagram, if that is
+    /// shown.
     private func showFindSelection() {
-        guard let selection = findSelection, let found = piece(for: selection),
-              let textView = textView(for: found.piece)
-        else { return }
+        guard let selection = findSelection, let found = piece(for: selection) else { return }
+        if let diagram = diagram(for: found.piece) {
+            showFindSelection(selection, local: found.local, cell: found.piece.cell, in: diagram)
+            return
+        }
+        guard let textView = textView(for: found.piece) else { return }
+        findSelectionDiagram?.selection = nil
+        findSelectionDiagram = nil
         // When a row has the focus, as after Use Selection for Find, the
         // focus moves with the match, as the selection would in a single
         // text view. The find bar's field keeps the focus it has.
@@ -215,17 +254,17 @@ extension SumiDocumentView: NSTextFinderClient {
             tableView.scrollRowToVisible(found.piece.row)
             tableView.layoutSubtreeIfNeeded()
         }
-        guard let textView = textView(for: found.piece) else { return }
-        let rects = SumiTextGeometry.segments(of: found.local, in: textView).map(\.frame)
+        guard let view = pieceView(for: found.piece) else { return }
+        let rects = Self.rects(of: found.local, in: view, cell: found.piece.cell)
         guard var rect = rects.first else { return }
         for other in rects.dropFirst() { rect = rect.union(other) }
-        // Across a code block or table that scrolls sideways, then down the
-        // document, with some room around the match.
-        if textView.enclosingScrollView !== scrollView {
-            textView.scrollToVisible(rect.insetBy(dx: -24, dy: 0))
+        // Across a code block, table or diagram that scrolls sideways, then
+        // down the document, with some room around the match.
+        if view.enclosingScrollView !== scrollView {
+            view.scrollToVisible(rect.insetBy(dx: -24, dy: 0))
         }
         let margin = min(48, scrollView.contentSize.height / 4)
-        tableView.scrollToVisible(tableView.convert(rect, from: textView).insetBy(dx: 0, dy: -margin))
+        tableView.scrollToVisible(tableView.convert(rect, from: view).insetBy(dx: 0, dy: -margin))
         showFindSelection()
     }
 
@@ -235,12 +274,21 @@ extension SumiDocumentView: NSTextFinderClient {
             return tableView
         }
         outRange.pointee = piece.range
-        return textView(for: piece) ?? tableView
+        return pieceView(for: piece) ?? tableView
     }
 
     public func rects(forCharacterRange range: NSRange) -> [NSValue]? {
-        guard let found = piece(for: range), let textView = textView(for: found.piece) else { return nil }
-        return SumiTextGeometry.segments(of: found.local, in: textView).map { NSValue(rect: $0.frame) }
+        guard let found = piece(for: range), let view = pieceView(for: found.piece) else { return nil }
+        return Self.rects(of: found.local, in: view, cell: found.piece.cell).map { NSValue(rect: $0) }
+    }
+
+    /// Where `range` of the piece `cell` is drawn in the view that shows it.
+    private static func rects(of range: NSRange, in view: NSView, cell: Int) -> [CGRect] {
+        if let diagram = view as? SumiDiagramCanvas {
+            return diagram.rect(of: range, inText: cell).map { [$0] } ?? []
+        }
+        guard let textView = view as? NSTextView else { return [] }
+        return SumiTextGeometry.segments(of: range, in: textView).map(\.frame)
     }
 
     public var visibleCharacterRanges: [NSValue] {
@@ -250,6 +298,12 @@ extension SumiDocumentView: NSTextFinderClient {
     }
 
     public func drawCharacters(in range: NSRange, forContentView view: NSView) {
+        if let diagram = view as? SumiDiagramCanvas {
+            guard let found = piece(for: range) else { return }
+            diagram.drawCharacters(
+                in: found.local, ofText: found.piece.cell, indicator: view.isDrawingFindIndicator)
+            return
+        }
         guard let textView = view as? NSTextView, let storage = textView.textStorage,
               let local = piece(for: range)?.local, NSMaxRange(local) <= storage.length
         else { return }

@@ -18,6 +18,9 @@ public struct SumiItem: Identifiable {
         case code(language: String?)
         /// A table, laid out from ``SumiItem/table``.
         case table
+        /// A Mermaid diagram, drawn from ``SumiItem/diagram``. One that
+        /// cannot be laid out is a code block.
+        case diagram
         /// A paragraph that holds nothing but an image. Only used when the
         /// renderer has an image loader.
         case image(SumiImage)
@@ -28,12 +31,14 @@ public struct SumiItem: Identifiable {
     /// The id of the block this row shows.
     public let id: UInt64
     public let kind: Kind
-    /// The row's text. Empty for rules.
+    /// The row's text. Empty for rules; the source for diagrams.
     public let text: NSAttributedString
-    /// Code to copy for code blocks.
+    /// Code to copy for code blocks and diagrams.
     public let code: String?
     /// The cells and layout of a table row.
     public let table: SumiTable?
+    /// The drawing of a diagram row.
+    public let diagram: SumiDiagram?
     /// List bullet, number or task box, shown before the first line.
     public let marker: String?
     /// The task list item whose box is the marker, if any.
@@ -51,7 +56,7 @@ public struct SumiItem: Identifiable {
     public func hasSameContent(as other: SumiItem) -> Bool {
         id == other.id && block == other.block && marker == other.marker && task == other.task
             && indent == other.indent && quoteBars == other.quoteBars && spacingBefore == other.spacingBefore
-            && text === other.text && table === other.table
+            && text === other.text && table === other.table && diagram === other.diagram
     }
 }
 
@@ -87,13 +92,19 @@ public final class SumiRenderer {
     /// alternative text.
     public let images: SumiImageStore
 
-    /// Resolves a color for the view's appearance. Formulas are drawn as
-    /// images, which do not follow dynamic colors by themselves: the views
-    /// set this, and draw formulas again when their appearance changes
+    /// Resolves a color for the view's appearance. Formulas and
+    /// diagrams are drawn in fixed colors, which do not follow dynamic ones
+    /// by themselves: the views set this, and draw them again when their appearance changes
     /// (call ``invalidateAll()`` then).
     public var resolveColor: (PlatformColor) -> CGColor = { $0.cgColor }
 
-    private var cache: [UInt64: (block: Block, text: NSAttributedString, table: SumiTable?)] = [:]
+    private struct Content {
+        var text: NSAttributedString
+        var table: SumiTable?
+        var diagram: SumiDiagram?
+    }
+
+    private var cache: [UInt64: (block: Block, content: Content)] = [:]
 
     public init(theme: SumiTheme = .default, images: SumiImageStore = SumiImageStore()) {
         self.theme = theme
@@ -148,7 +159,7 @@ public final class SumiRenderer {
                     // An empty item still shows its marker.
                     let context = self.context(of: block.parentId, containers: containers)
                     items.append(SumiItem(
-                        id: block.id, kind: .text, text: NSAttributedString(), code: nil, table: nil,
+                        id: block.id, kind: .text, text: NSAttributedString(), code: nil, table: nil, diagram: nil,
                         marker: marker, task: taskInfo, indent: context.indent + 1, quoteBars: context.quoteBars,
                         spacingBefore: spacing(before: block, at: items.count, tight: context.tight && !first),
                         block: block
@@ -172,10 +183,11 @@ public final class SumiRenderer {
             let content = self.content(for: block)
             items.append(SumiItem(
                 id: block.id,
-                kind: kind(of: block),
+                kind: kind(of: block, diagram: content.diagram),
                 text: content.text,
                 code: code(of: block),
                 table: content.table,
+                diagram: content.diagram,
                 marker: marker,
                 task: task,
                 indent: context.indent,
@@ -259,10 +271,11 @@ public final class SumiRenderer {
 
     // MARK: - Content
 
-    private func kind(of block: Block) -> SumiItem.Kind {
+    private func kind(of block: Block, diagram: SumiDiagram?) -> SumiItem.Kind {
         switch block.kind {
         case .codeBlock(let language, _): return .code(language: language)
         case .table: return .table
+        case .diagram: return diagram == nil ? .code(language: "mermaid") : .diagram
         case .thematicBreak: return .rule
         case .paragraph where images.isEnabled:
             return SumiImage.block(block).map { .image($0) } ?? .text
@@ -272,28 +285,31 @@ public final class SumiRenderer {
 
     private func code(of block: Block) -> String? {
         switch block.kind {
-        case .codeBlock: return block.text.raw
+        case .codeBlock, .diagram: return block.text.raw
         default: return nil
         }
     }
 
-    private func content(for block: Block) -> (text: NSAttributedString, table: SumiTable?) {
+    private func content(for block: Block) -> Content {
         let cached = cache[block.id]
         if let cached, cached.block == block {
-            return (cached.text, cached.table)
+            return cached.content
         }
-        if let cached, let text = updatedCode(cached.text, from: cached.block, to: block) {
-            cache[block.id] = (block, text, nil)
-            return (text, nil)
+        if let cached, let text = updatedCode(cached.content.text, from: cached.block, to: block) {
+            let content = Content(text: text)
+            cache[block.id] = (block, content)
+            return content
         }
-        let text = makeText(for: block)
-        var table: SumiTable?
+        var content = Content(text: makeText(for: block))
         if case .table(let alignments, let header, let rows) = block.kind {
-            table = SumiTable(
+            content.table = SumiTable(
                 alignments: alignments, header: header, rows: rows, theme: theme, resolveColor: resolveColor)
+        } else if block.kind == .diagram {
+            let palette = SumiDiagram.palette(for: theme, resolveColor: resolveColor)
+            content.diagram = try? SumiDiagram.cached(source: block.text.raw, palette: palette).get()
         }
-        cache[block.id] = (block, text, table)
-        return (text, table)
+        cache[block.id] = (block, content)
+        return content
     }
 
     private func makeText(for block: Block) -> NSAttributedString {
@@ -313,6 +329,10 @@ public final class SumiRenderer {
                 let tokens = block.codeTokens ?? highlightCode(code: block.text.raw, language: language)
                 SumiRenderer.color(result, tokens: tokens[...], colors: colors)
             }
+        case .diagram:
+            result = NSMutableAttributedString(string: block.text.raw, attributes: [
+                .font: theme.codeFont, .foregroundColor: theme.textColor,
+            ])
         case .htmlBlock:
             result = NSMutableAttributedString(string: block.text.raw, attributes: [
                 .font: theme.codeFont, .foregroundColor: theme.secondaryTextColor,

@@ -219,7 +219,7 @@ dependencies = [
  "combine",
  "jni-sys 0.3.1",
  "log",
- "thiserror",
+ "thiserror 1.0.69",
  "walkdir",
  "windows-sys 0.45.0",
 ]
@@ -275,6 +275,15 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "mermaid-svg"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "385c3195b4fe882d9f2f383060c9b1cb46511dfc5e2762dc617f132f2bb13543"
+dependencies = [
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "num-traits"
@@ -466,7 +475,7 @@ checksum = "1d0fb77ea76a6f650f382f9660949cddc8afd695901f1c9293f92175a3d9e62f"
 dependencies = [
  "ratex-types",
  "serde",
- "thiserror",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -481,7 +490,7 @@ dependencies = [
  "regex-lite",
  "serde",
  "serde_json",
- "thiserror",
+ "thiserror 1.0.69",
  "unicode-normalization",
 ]
 
@@ -606,11 +615,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sumi-diagram"
+version = "0.1.0"
+dependencies = [
+ "mermaid-svg",
+ "proptest",
+]
+
+[[package]]
 name = "sumi-ffi"
 version = "0.1.0"
 dependencies = [
  "jni",
  "sumi-core",
+ "sumi-diagram",
  "sumi-highlight",
  "sumi-html",
  "sumi-math",
@@ -628,6 +646,7 @@ name = "sumi-html"
 version = "0.1.0"
 dependencies = [
  "pulldown-cmark",
+ "sumi-diagram",
  "sumi-highlight",
 ]
 
@@ -681,7 +700,16 @@ version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
 dependencies = [
- "thiserror-impl",
+ "thiserror-impl 1.0.69",
+]
+
+[[package]]
+name = "thiserror"
+version = "2.0.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+dependencies = [
+ "thiserror-impl 2.0.21",
 ]
 
 [[package]]
@@ -693,6 +721,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "thiserror-impl"
+version = "2.0.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

@@ -4,12 +4,12 @@ import UIKit
 
 // Find in the document.
 //
-// The document's text is the text of its rows, code blocks and table
-// cells (`SumiTextIndex`), searched one piece at a time, so that a match
+// The document's text is the text of its rows, code blocks, table cells
+// and diagram labels (`SumiTextIndex`), searched one piece at a time, so that a match
 // never runs from one block or cell into the next. The system's find
 // navigator (`UIFindInteraction`) asks a `SumiFindSession` for matches;
 // the view marks them in the rows' texts and scrolls to the current one,
-// sideways too in code blocks and tables.
+// sideways too in code blocks, tables and diagrams.
 
 /// How a find query matches words.
 public enum SumiFindWordMatch {
@@ -191,6 +191,18 @@ extension SumiDocumentView {
         return texts
     }
 
+    /// The labels of a diagram row with the find's matches marked.
+    func findDiagramTexts(of item: SumiItem) -> [Int: NSAttributedString] {
+        guard let state = findState, state.rowIds.contains(item.id), let row = rowIndex[item.id],
+              let diagram = item.diagram
+        else { return [:] }
+        var texts: [Int: NSAttributedString] = [:]
+        for (cell, text) in diagram.texts.enumerated() where text.length > 0 {
+            if let marked = marked(text, row: row, cell: cell, state: state) { texts[cell] = marked }
+        }
+        return texts
+    }
+
     private func marked(_ text: NSAttributedString, row: Int, cell: Int, state: SumiFindState) -> NSAttributedString? {
         guard let piece = state.index.piece(row: row, cell: cell) else { return nil }
         let pieceRange = piece.range
@@ -280,6 +292,7 @@ extension SumiDocumentView {
         case let cell as SumiTextCell: rect = cell.findRect(of: local, cell: piece.cell)
         case let cell as SumiCodeCell: rect = cell.findRect(of: local, cell: piece.cell)
         case let cell as SumiTableCell: rect = cell.findRect(of: local, cell: piece.cell)
+        case let cell as SumiDiagramCell: rect = cell.findRect(of: local, cell: piece.cell)
         default: rect = nil
         }
         guard let rect else { return }

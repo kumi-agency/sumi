@@ -42,6 +42,15 @@ static uint32_t u32_at(const uint8_t *p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
+/* Whether a response holds the bytes of `text`. */
+static bool contains(SumiBuffer b, const char *text) {
+    size_t len = strlen(text);
+    for (size_t i = 0; i + len <= b.len; i++) {
+        if (memcmp(b.data + i, text, len) == 0) return true;
+    }
+    return false;
+}
+
 static void test_functions(void) {
     CHECK(sumi_format_version() == SUMI_FORMAT_VERSION);
 
@@ -106,6 +115,21 @@ static void test_functions(void) {
     sumi_buffer_free(null_buffer);
 }
 
+static void test_diagrams(void) {
+    SumiDiagramPalette palette = {0x1C1B1FFFu, 0x5F6368FFu, 0xFFFFFFFFu, 0x1A66D2FFu, 0x0000001Fu};
+    const char *source = "flowchart LR\n A[Start] --> B{ok?}\n";
+    SumiBuffer diagram = sumi_diagram_layout(bytes(source), strlen(source), palette);
+    CHECK(diagram.len > 2 && diagram.data[1] == 0 && diagram.data[2] == 0);
+    CHECK(contains(diagram, "Flowchart"));
+    CHECK(contains(diagram, "Start"));
+    sumi_buffer_free(diagram);
+    /* An error is a value, not a failed call. */
+    SumiBuffer error = sumi_diagram_layout(bytes("nope"), 4, palette);
+    CHECK(error.len > 2 && error.data[1] == 0 && error.data[2] == 1);
+    sumi_buffer_free(error);
+    CHECK(status_of(sumi_diagram_layout(NULL, 0, palette)) == 0);
+}
+
 static void test_stream(void) {
     SumiStreamParser *parser = sumi_parser_new(SUMI_OPTIMISTIC_INLINE | SUMI_HIGHLIGHT_CODE);
     CHECK(parser != NULL);
@@ -161,6 +185,7 @@ static void test_threads(void) {
 
 int main(void) {
     test_functions();
+    test_diagrams();
     test_stream();
     test_threads();
     if (failures) {

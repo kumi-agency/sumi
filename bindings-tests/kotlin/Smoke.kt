@@ -8,6 +8,10 @@ import agency.kumi.sumi.ffi.SoftBreak
 import agency.kumi.sumi.ffi.SpanStyle
 import agency.kumi.sumi.ffi.StreamParser
 import agency.kumi.sumi.ffi.StyledText
+import agency.kumi.sumi.ffi.DiagramException
+import agency.kumi.sumi.ffi.DiagramItem
+import agency.kumi.sumi.ffi.DiagramPalette
+import agency.kumi.sumi.ffi.diagramLayout
 import agency.kumi.sumi.ffi.SumiException
 import agency.kumi.sumi.ffi.highlightCode
 import agency.kumi.sumi.ffi.highlightLanguages
@@ -159,6 +163,23 @@ fun main(args: Array<String>) {
         mathLayout("\\frac{a}{", display = false)
         throw AssertionError("an invalid formula laid out")
     } catch (e: MathException) {
+        // expected
+    }
+
+    // Diagrams: opt-in parsing, and layouts.
+    val diagramSource = "```mermaid\nflowchart LR\n  A[开始] --> B{OK?}\n```\n"
+    check(parse(diagramSource).blocks[0].kind is BlockKind.CodeBlock, "diagrams are off by default")
+    val block = parse(diagramSource, ParseOptions(softBreak = SoftBreak.SPACE, diagrams = true)).blocks[0]
+    check(block.kind == BlockKind.Diagram, "diagram block")
+    val palette = DiagramPalette(0xFFFFFFFFu, 0xAAAAAAFFu, 0x101010FFu, 0x66AAFFFFu, 0x808080FFu)
+    val diagram = diagramLayout(block.text.raw, palette)
+    check(diagram.kind == "Flowchart" && diagram.width > 0f && diagram.height > 0f, "diagram size")
+    check(diagram.items.any { it is DiagramItem.Text && it.text == "开始" }, "diagram label")
+    check(diagram.background == palette.background, "colors keep their high bit")
+    try {
+        diagramLayout("nope", palette)
+        throw AssertionError("an invalid diagram laid out")
+    } catch (e: DiagramException) {
         // expected
     }
 

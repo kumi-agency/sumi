@@ -1,8 +1,8 @@
 #if canImport(UIKit)
 import SumiCore
-import SumiUIKit
 import UIKit
 import XCTest
+@testable import SumiUIKit
 
 final class SumiUIKitTests: XCTestCase {
     /// Keeps the view in a window, so that its cells are made and laid out.
@@ -217,6 +217,66 @@ final class SumiUIKitTests: XCTestCase {
             if let scroll = sub as? UIScrollView, !(sub is UITextView), !(sub is UICollectionView) { return [scroll] }
             return scrollViews(in: sub)
         }
+    }
+
+    // MARK: Diagrams
+
+    private func canvas(in view: UIView) -> SumiDiagramCanvas? {
+        if let canvas = view as? SumiDiagramCanvas { return canvas }
+        return view.subviews.lazy.compactMap { self.canvas(in: $0) }.first
+    }
+
+    private func showDiagram(_ source: String, in view: SumiDocumentView) {
+        let options = ParseOptions(softBreak: .space, diagrams: true)
+        view.setBlocks(parse(markdown: "```mermaid\n\(source)\n```\n", options: options).blocks)
+        view.layoutIfNeeded()
+    }
+
+    func testDrawsADiagram() throws {
+        let view = makeView()
+        showDiagram("flowchart LR\n  A[开始] --> B[End]", in: view)
+        let canvas = try XCTUnwrap(self.canvas(in: view))
+        XCTAssertGreaterThan(canvas.bounds.width, 50)
+        XCTAssertGreaterThan(canvas.bounds.height, 20)
+        XCTAssertTrue(canvas.isAccessibilityElement)
+        XCTAssertTrue(canvas.accessibilityLabel?.contains("开始") ?? false, canvas.accessibilityLabel ?? "no label")
+        // The source shows when it has a mistake.
+        showDiagram("nope", in: view)
+        let cell = try XCTUnwrap(view.collectionView.cellForItem(at: IndexPath(item: 0, section: 0)))
+        XCTAssertTrue(cell is SumiCodeCell)
+    }
+
+    func testDiagramsFollowTheAppearance() throws {
+        let view = makeView()
+        view.overrideUserInterfaceStyle = .light
+        showDiagram("flowchart LR\n  A --> B", in: view)
+        let light = try XCTUnwrap(canvas(in: view)?.diagram).layout.background
+        view.overrideUserInterfaceStyle = .dark
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        let dark = try XCTUnwrap(canvas(in: view)?.diagram).layout.background
+        XCTAssertNotEqual(light, dark)
+    }
+
+    func testFindsLabelsOfAWideDiagram() throws {
+        let view = makeView()
+        let steps = (1...14).map { "  A\($0)[Step number \($0)] --> A\($0 + 1)" }.joined(separator: "\n")
+        showDiagram("flowchart LR\n\(steps)\n  A15[needle]", in: view)
+        XCTAssertEqual(view.performFind("needle"), 1)
+        view.layoutIfNeeded()
+        let canvas = try XCTUnwrap(self.canvas(in: view))
+        let scroll = try XCTUnwrap(canvas.superview as? UIScrollView)
+        XCTAssertGreaterThan(scroll.contentOffset.x, 0)
+        view.endFind()
+        XCTAssertEqual(view.findResults, [])
+    }
+
+    func testHugeDiagramsUseLessSharpPixels() {
+        XCTAssertEqual(SumiDiagramCanvas.contentScale(for: CGSize(width: 300, height: 200), screen: 3), 3)
+        let huge = CGSize(width: 9_000, height: 6_000)
+        let scale = SumiDiagramCanvas.contentScale(for: huge, screen: 3)
+        XCTAssertLessThanOrEqual(huge.width * scale, SumiDiagramCanvas.largestSide + 1)
+        XCTAssertLessThanOrEqual(huge.width * huge.height * scale * scale, SumiDiagramCanvas.largestArea + 1)
     }
 }
 #endif

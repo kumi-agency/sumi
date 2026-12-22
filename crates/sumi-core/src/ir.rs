@@ -87,6 +87,10 @@ pub enum BlockKind {
     /// block's text is the LaTeX source, with no spans. Only produced with
     /// [`ParseOptions::math`](crate::ParseOptions::math).
     Math,
+    /// A Mermaid diagram: a fenced code block with the language `mermaid`.
+    /// The block's text is the diagram's source, with no spans. Only
+    /// produced with [`ParseOptions::diagrams`](crate::ParseOptions::diagrams).
+    Diagram,
     /// A GFM table.
     Table {
         /// Column alignments, one per column.

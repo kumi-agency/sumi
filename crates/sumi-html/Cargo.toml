@@ -16,7 +16,9 @@ workspace = true
 
 [dependencies]
 pulldown-cmark = { workspace = true, features = ["html"] }
+sumi-diagram = { workspace = true }
 sumi-highlight = { workspace = true }
 
 [dev-dependencies]
+sumi-diagram = { workspace = true, features = ["layout"] }
 sumi-highlight = { workspace = true, features = ["all"] }

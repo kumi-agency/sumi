@@ -202,6 +202,48 @@ pub unsafe extern "C" fn sumi_math_layout(
     })
 }
 
+/// The colors of a diagram, as `0xRRGGBBAA`; see [`sumi_diagram::Palette`].
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct SumiDiagramPalette {
+    /// The color of text.
+    pub text: u32,
+    /// The color of less important text.
+    pub secondary_text: u32,
+    /// The color behind the diagram.
+    pub background: u32,
+    /// The color of borders and highlights.
+    pub accent: u32,
+    /// The color of thin lines.
+    pub line: u32,
+}
+
+/// Lays out a Mermaid diagram in the colors of `palette`. Returns a diagram
+/// result: a `DiagramLayout`, or the error message if it cannot be laid out.
+///
+/// # Safety
+///
+/// As for [`sumi_parse`].
+#[no_mangle]
+pub unsafe extern "C" fn sumi_diagram_layout(
+    source: *const u8,
+    source_len: usize,
+    palette: SumiDiagramPalette,
+) -> SumiBuffer {
+    respond(|| {
+        // SAFETY: see above.
+        let source = unsafe { text(source, source_len) };
+        let palette = sumi_diagram::Palette {
+            text: palette.text,
+            secondary_text: palette.secondary_text,
+            background: palette.background,
+            accent: palette.accent,
+            line: palette.line,
+        };
+        Ok(flat::encode(&sumi_diagram::layout(&source, &palette)))
+    })
+}
+
 /// `markdown` as one self-contained HTML page titled `title`, with `css` in
 /// place of the built-in style sheet when it is not empty, and with the
 /// light look alone when `print` is set. Returns a string.
@@ -362,6 +404,7 @@ mod tests {
             optimistic_inline: true,
             highlight_code: true,
             math: false,
+            diagrams: false,
         };
         assert_eq!(
             parse_c(src, 7),
@@ -372,7 +415,7 @@ mod tests {
             flat::encode(&crate::parse(src.into(), None))
         );
         // Unknown bits are ignored.
-        assert_eq!(parse_c(src, 0xf0), parse_c(src, 0));
+        assert_eq!(parse_c(src, 0xe0), parse_c(src, 0));
 
         let item = crate::parse(src.into(), None).blocks[2].id;
         for (id, checked) in [(item, true), (item, false), (0, true)] {

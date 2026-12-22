@@ -279,7 +279,11 @@ private val SumiItemKind.contentType: Int
         SumiItemKind.Rule -> 3
         is SumiItemKind.Image -> 4
         is SumiItemKind.Math -> 5
+        is SumiItemKind.Diagram -> 6
     }
+
+/** The language of the code of a diagram. */
+private const val MERMAID = "mermaid"
 
 @Composable
 private fun SumiItemRow(item: SumiItem, theme: SumiTheme, actions: Actions, find: RowFind?) {
@@ -312,6 +316,12 @@ private fun SumiItemRow(item: SumiItem, theme: SumiTheme, actions: Actions, find
                 )
                 is SumiItemKind.Image -> ImageBlock(item, kind.image, theme, actions, find)
                 is SumiItemKind.Math -> MathBlock(kind.latex, theme.textStyle, theme)
+                is SumiItemKind.Diagram -> {
+                    val copy = remember(kind.source, actions) { { actions.onCodeCopy(kind.source, MERMAID) } }
+                    DiagramBlock(kind.source, theme, find, copy) {
+                        CodeBlock(kind.source, MERMAID, null, theme, actions, find)
+                    }
+                }
                 SumiItemKind.Rule -> Box(
                     Modifier
                         .fillMaxWidth()

@@ -72,7 +72,7 @@ val cargoBuildHost by tasks.registering(Exec::class) {
     // directory so that it does not replace the default build of the host.
     commandLine(
         "cargo", "build", "--release", "-p", "sumi-ffi",
-        "--no-default-features", "--features", "jni,highlight,math",
+        "--no-default-features", "--features", "jni,highlight,math,diagrams",
         "--target-dir", "target/jni",
     )
 }

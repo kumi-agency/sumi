@@ -268,3 +268,26 @@ fn headings_with_math_show_the_source_in_the_outline() {
     let doc = with_math("## Area $\\pi r^2$\n");
     assert_eq!(doc.toc[0].text, "Area $\\pi r^2$");
 }
+
+#[test]
+fn mermaid_code_blocks_are_diagrams_when_asked_for() {
+    let src =
+        "```mermaid\ngraph TD\n  A --> B\n```\n\n~~~ Mermaid title\npie\n~~~\n\n    mermaid\n";
+    assert!(matches!(
+        &parse(src).blocks[0].kind,
+        BlockKind::CodeBlock { language: Some(l), fenced: true } if l == "mermaid"
+    ));
+    let options = ParseOptions {
+        diagrams: true,
+        ..ParseOptions::default()
+    };
+    let doc = parse_with_options(src, &options);
+    assert_eq!(doc.blocks[0].kind, BlockKind::Diagram);
+    assert_eq!(doc.blocks[0].text.raw, "graph TD\n  A --> B");
+    assert!(doc.blocks[0].text.spans.is_empty());
+    assert_eq!(doc.blocks[1].kind, BlockKind::Diagram);
+    assert!(matches!(
+        doc.blocks[2].kind,
+        BlockKind::CodeBlock { fenced: false, .. }
+    ));
+}

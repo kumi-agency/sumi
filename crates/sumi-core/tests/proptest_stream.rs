@@ -71,6 +71,8 @@ const LINES: &[&str] = &[
     "costs $5 and $10",
     "```math",
     "- $$\\int_0^1 f$$",
+    "```mermaid",
+    "- ~~~ mermaid",
 ];
 
 const ENDINGS: &[&str] = &["\n", "\n", "\n", "\n", "\r\n", "\r"];
@@ -113,6 +115,7 @@ proptest! {
             soft_break: SoftBreak::Newline,
             optimistic_inline: true,
             math: true,
+            diagrams: true,
         };
         assert_stream_eq("generated", &doc, &chunk_by_char(&doc), &opts);
     }
@@ -120,7 +123,7 @@ proptest! {
     #[test]
     fn random_chunks_with_math_match_parse(doc in document(), sizes in prop::collection::vec(1usize..24, 1..16)) {
         let chunks = chunk_by_sizes(&doc, &sizes);
-        let opts = ParseOptions { math: true, ..ParseOptions::default() };
+        let opts = ParseOptions { math: true, diagrams: true, ..ParseOptions::default() };
         assert_stream_eq("generated", &doc, &chunks, &opts);
     }
 }

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sumi-core", "crates/sumi-ffi", "crates/sumi-highlight", "crates/sumi-html", "crates/sumi-math"]
+members = ["crates/sumi-core", "crates/sumi-diagram", "crates/sumi-ffi", "crates/sumi-highlight", "crates/sumi-html", "crates/sumi-math"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ authors = ["Kumi <noreply@kumi.agency>"]
 
 [workspace.dependencies]
 sumi-core = { path = "crates/sumi-core", version = "0.1.0" }
+sumi-diagram = { path = "crates/sumi-diagram", version = "0.1.0", default-features = false }
 sumi-highlight = { path = "crates/sumi-highlight", version = "0.1.0", default-features = false }
 sumi-html = { path = "crates/sumi-html", version = "0.1.0" }
 sumi-math = { path = "crates/sumi-math", version = "0.1.0", default-features = false }
@@ -24,6 +25,14 @@ proptest = "1"
 lto = true
 codegen-units = 1
 strip = "debuginfo"
+
+# About a third smaller than at the usual level, and still a few milliseconds for
+# most diagrams.
+[profile.release.package.mermaid-svg]
+opt-level = "z"
+
+[profile.release.package.sumi-diagram]
+opt-level = "z"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

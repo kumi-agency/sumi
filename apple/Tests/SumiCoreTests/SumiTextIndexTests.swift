@@ -86,4 +86,17 @@ final class SumiTextIndexTests: XCTestCase {
         XCTAssertTrue(index.ranges(of: "NeedleOne").isEmpty)
         XCTAssertEqual(index.ranges(of: "中文").count, 1)
     }
+
+    func testDiagramLabelsArePieces() throws {
+        let options = ParseOptions(softBreak: .space, diagrams: true)
+        let blocks = parse(markdown: "One.\n\n```mermaid\npie\n  \"Tea\" : 3\n  \"Coffee\" : 2\n```\n\nTwo.\n", options: options).blocks
+        let items = SumiRenderer().items(for: blocks)
+        let index = SumiTextIndex(items: items)
+        let match = try XCTUnwrap(index.ranges(of: "coffee").first)
+        let piece = try XCTUnwrap(index.piece(containing: match.location))
+        XCTAssertEqual(piece.row, 1)
+        XCTAssertEqual(items[1].diagram?.texts[piece.cell].string.contains("Coffee"), true)
+        XCTAssertEqual(index.ranges(of: "pie\n").count, 0, "the source is not shown")
+        XCTAssertEqual(index.ranges(of: "Two").count, 1)
+    }
 }

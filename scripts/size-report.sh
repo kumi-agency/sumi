@@ -5,9 +5,10 @@
 #
 # Builds stripped release libraries with cargo-ndk, like build-android.sh,
 # for these feature sets: JNI with no highlighting, a few common languages,
-# every language, and every language with math layout (the Android default).
-# Fails if the arm64-v8a library without math reaches 1 MB (1,000,000
-# bytes), or the default one 2.5 MB: math layout adds about 1.3 MB.
+# every language, every language with math layout, and all that with Mermaid
+# diagrams (the Android default). Fails if the arm64-v8a library without math
+# reaches 1 MB (1,000,000 bytes), the one with math 2.5 MB, or the default
+# one 4.5 MB: math layout adds about 1.3 MB, and diagrams 1.8 MB.
 # Without ANDROID_NDK_HOME and cargo-ndk it measures the host library
 # instead, and checks no limit.
 set -euo pipefail
@@ -22,10 +23,12 @@ configs=(
   "none|$jni"
   "rust,swift,kotlin,javascript,python,shell,json|$jni,sumi-highlight/rust,sumi-highlight/swift,sumi-highlight/kotlin,sumi-highlight/javascript,sumi-highlight/python,sumi-highlight/shell,sumi-highlight/json"
   "all|$jni,highlight"
-  "all, and math (default)|$jni,highlight,math"
+  "all, and math|$jni,highlight,math"
+  "all, math and diagrams (default)|$jni,highlight,math,diagrams"
 )
 limit=1000000
 math_limit=2500000
+default_limit=4500000
 abis=(arm64-v8a armeabi-v7a x86_64 x86)
 
 size_of() { wc -c <"$1" | tr -d ' '; }
@@ -60,7 +63,7 @@ else
 fi
 
 {
-  echo "### libsumi_ffi size (JNI build) by highlighting languages and math"
+  echo "### libsumi_ffi size (JNI build) by highlighting languages, math and diagrams"
   echo
   header="| Languages |"
   rule="| :--- |"
@@ -97,3 +100,4 @@ check() { # config limit what
 }
 check 2 "$limit" "without math"
 check 3 "$math_limit" "with math"
+check 4 "$default_limit" "with math and diagrams"

@@ -379,7 +379,10 @@ impl<'o> Converter<'o> {
         };
         let block = &mut self.blocks[leaf.index];
         match &mut block.kind {
-            BlockKind::CodeBlock { .. } | BlockKind::HtmlBlock | BlockKind::Math => {
+            BlockKind::CodeBlock { .. }
+            | BlockKind::HtmlBlock
+            | BlockKind::Math
+            | BlockKind::Diagram => {
                 leaf.inline.trim_trailing_newline();
             }
             BlockKind::Paragraph => {
@@ -532,6 +535,11 @@ impl<'o> Converter<'o> {
                 let kind = match language {
                     Some(l) if self.options.math && fenced && l.eq_ignore_ascii_case("math") => {
                         BlockKind::Math
+                    }
+                    Some(l)
+                        if self.options.diagrams && fenced && l.eq_ignore_ascii_case("mermaid") =>
+                    {
+                        BlockKind::Diagram
                     }
                     language => BlockKind::CodeBlock { language, fenced },
                 };

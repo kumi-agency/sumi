@@ -35,7 +35,7 @@ stdlib="$(dirname "$KOTLINC")/../lib/kotlin-stdlib.jar"
 
 # A separate target directory, so that this build does not replace the
 # default-feature (C exports) library of the host.
-cargo build --release -p sumi-ffi --no-default-features --features jni,highlight,math \
+cargo build --release -p sumi-ffi --no-default-features --features jni,highlight,math,diagrams \
   --target-dir "$root/target/jni"
 
 "$KOTLINC" -nowarn \

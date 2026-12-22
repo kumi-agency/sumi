@@ -62,7 +62,7 @@ class ReaderDocument private constructor(
 
     companion object {
         /** Soft breaks as spaces, like a web page, and highlighted code, as in the macOS app. */
-        val parseOptions = ParseOptions(softBreak = SoftBreak.SPACE, highlightCode = true, math = true)
+        val parseOptions = ParseOptions(softBreak = SoftBreak.SPACE, highlightCode = true, math = true, diagrams = true)
 
         /**
          * Parses [markdown]. [savedBlock] is where the file was last read;

@@ -1,6 +1,7 @@
 // Decodes the golden files written by the Rust tests in
 // crates/sumi-ffi/src/flat.rs and checks the result against their text
 // form, so that the Kotlin decoder and the Rust encoder cannot drift apart.
+import agency.kumi.sumi.ffi.DiagramException
 import agency.kumi.sumi.ffi.FlatDecoder
 import agency.kumi.sumi.ffi.InternalException
 import agency.kumi.sumi.ffi.MathException
@@ -31,6 +32,8 @@ private fun checkFile(dir: File, name: String, read: (Int, ByteArray) -> Any?) {
             "InternalException: ${e.message}"
         } catch (e: MathException) {
             "MathError(message=${e.message})"
+        } catch (e: DiagramException) {
+            "DiagramError(message=${e.message})"
         }
     }.joinToString("") { "$it\n" }
     val expected = File(dir, "$name.txt").readText()
@@ -48,6 +51,7 @@ fun checkGolden(dir: File) {
             0 -> FlatDecoder.decode(bytes) { codeTokens() }
             1 -> FlatDecoder.decode(bytes) { strings() }
             6, 7 -> FlatDecoder.decode(bytes) { mathLayout() }
+            8, 9 -> FlatDecoder.decode(bytes) { diagramLayout() }
             else -> FlatDecoder.decode(bytes) { optionalString() }
         }
     }

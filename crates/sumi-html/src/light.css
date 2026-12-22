@@ -47,6 +47,8 @@ th { font-weight: 600; }
 tr:nth-child(2n) td { background: var(--code-background); }
 .math { font-family: "KaTeX_Main", "Times New Roman", serif; }
 .math-display { display: block; text-align: center; margin: 1em 0; overflow-x: auto; }
+.diagram { margin: 0 0 1em; text-align: center; overflow-x: auto; }
+.diagram-dark { display: none; }
 .tok-keyword { color: var(--keyword); }
 .tok-type { color: var(--type); }
 .tok-constant { color: var(--constant); }
@@ -59,6 +61,6 @@ tr:nth-child(2n) td { background: var(--code-background); }
 .tok-property { color: var(--property); }
 @media print {
   main.sumi { max-width: none; padding: 0; }
-  pre, blockquote, table, img { break-inside: avoid; }
+  pre, blockquote, table, img, .diagram { break-inside: avoid; }
   h1, h2, h3, h4, h5, h6 { break-after: avoid; }
 }

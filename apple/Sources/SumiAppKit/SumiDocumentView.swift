@@ -16,12 +16,13 @@ import SumiCore
 /// for Find (Command-E) work when the view or one of its rows is in the
 /// responder chain. ``performFindAction(_:)`` does the same from code, for
 /// example from a SwiftUI menu. The find bar searches the text of every
-/// row, code block and table cell, highlights the matches and scrolls to
-/// them.
+/// row, code block, table cell and diagram label, highlights the matches
+/// and scrolls to them.
 public final class SumiDocumentView: NSView {
     /// Called when a link is clicked. If `nil`, the system opens the link.
     public var onLinkTap: ((URL) -> Void)?
-    /// Called by a code block's copy button with the code and its language.
+    /// Called by a code block's copy button with the code and its language,
+    /// and by a diagram's Copy menu item with its source and `mermaid`.
     /// If `nil`, the code is copied to the general pasteboard.
     public var onCodeCopy: ((String, String?) -> Void)?
     /// Called when a task list box is clicked, with the list item's block
@@ -132,6 +133,8 @@ public final class SumiDocumentView: NSView {
     var findSelection: NSRange?
     /// The text view that shows `findSelection`.
     weak var findSelectionView: NSTextView?
+    /// The diagram that shows `findSelection`.
+    weak var findSelectionDiagram: SumiDiagramCanvas?
 
     public init(frame: NSRect = .zero, theme: SumiTheme = .default) {
         renderer = SumiRenderer(theme: theme)
@@ -247,11 +250,11 @@ public final class SumiDocumentView: NSView {
         max(tableView.bounds.width, scrollView.contentSize.width)
     }
 
-    /// Draws formulas again in the colors of the new appearance: they are
-    /// images, which do not follow dynamic colors by themselves.
+    /// Draws formulas and diagrams again in the colors of the new
+    /// appearance: they do not follow dynamic colors by themselves.
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        guard SumiMath.contains(blocks) else { return }
+        guard SumiMath.contains(blocks) || SumiDiagram.contains(blocks) else { return }
         willChangeText()
         renderer.invalidateAll()
         heights.removeAll()
@@ -332,6 +335,7 @@ public final class SumiDocumentView: NSView {
         guard let code = item.code else { return }
         var language: String?
         if case .code(let lang) = item.kind { language = lang }
+        if item.kind == .diagram { language = "mermaid" }
         if let onCodeCopy {
             onCodeCopy(code, language)
         } else {
@@ -357,6 +361,9 @@ public final class SumiDocumentView: NSView {
         case .table:
             let table = item.table?.layout(width: layout.textWidth, measurer: measurer).size.height ?? 0
             height = layout.top + table + SumiTableRow.scrollerAllowance
+        case .diagram:
+            let size = item.diagram.map { SumiDiagramRow.fit($0, width: layout.textWidth, theme: theme).size } ?? .zero
+            height = layout.top + size.height + 2 * theme.codePadding
         case .image(let image):
             height = layout.top + SumiImageRow.size(
                 of: renderer.images.image(for: image.url), alt: item.text, width: layout.textWidth,
@@ -387,6 +394,7 @@ extension SumiDocumentView: NSTableViewDataSource, NSTableViewDelegate {
         case .text: identifier = SumiTextRow.identifier
         case .code: identifier = SumiCodeRow.identifier
         case .table: identifier = SumiTableRow.identifier
+        case .diagram: identifier = SumiDiagramRow.identifier
         case .rule: identifier = SumiRuleRow.identifier
         case .image: identifier = SumiImageRow.identifier
         }
@@ -395,6 +403,7 @@ extension SumiDocumentView: NSTableViewDataSource, NSTableViewDelegate {
             case .text: return SumiTextRow()
             case .code: return SumiCodeRow()
             case .table: return SumiTableRow()
+            case .diagram: return SumiDiagramRow()
             case .rule: return SumiRuleRow()
             case .image: return SumiImageRow()
             }
@@ -466,6 +475,12 @@ class SumiRow: NSTableCellView {
 
     /// The cell of the row's search pieces that `view` shows.
     func searchCell(of view: NSView) -> Int? {
+        nil
+    }
+
+    /// The view that draws the row's diagram, whose labels are its search
+    /// pieces, if it shows one.
+    var searchDiagram: SumiDiagramCanvas? {
         nil
     }
 
@@ -881,6 +896,158 @@ final class SumiImageRow: SumiRow {
 
     @objc private func clicked() {
         if let item, case .image(let info) = item.kind { document?.tap(info) }
+    }
+}
+
+/// A diagram in a box like that of a code block: centered, shrunk a little
+/// to fit, and scrolling sideways when that is not enough.
+final class SumiDiagramRow: SumiRow {
+    static let identifier = NSUserInterfaceItemIdentifier("SumiDiagramRow")
+    private let box = NSView()
+    private let scroll = NSScrollView()
+    private let content = SumiFlippedView()
+    private let canvas = SumiDiagramCanvas()
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        box.wantsLayer = true
+        box.layer?.masksToBounds = true
+        scroll.drawsBackground = false
+        scroll.hasHorizontalScroller = true
+        scroll.hasVerticalScroller = false
+        scroll.scrollerStyle = .overlay
+        content.addSubview(canvas)
+        scroll.documentView = content
+        box.addSubview(scroll)
+        addSubview(box)
+        canvas.onCopy = { [weak self] in
+            if let self, let item = self.item { self.document?.copy(item) }
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    /// The diagram's scale and size in a box `width` points wide.
+    static func fit(_ diagram: SumiDiagram, width: CGFloat, theme: SumiTheme) -> (scale: CGFloat, size: CGSize) {
+        let scale = diagram.scale(fontSize: theme.bodyFont.pointSize, width: width - 2 * theme.codePadding)
+        return (scale, diagram.size(scale: scale))
+    }
+
+    override func configure(_ item: SumiItem, theme: SumiTheme, inset: NSEdgeInsets) {
+        if item.id != self.item?.id { scroll.contentView.scroll(to: .zero) }
+        super.configure(item, theme: theme, inset: inset)
+        box.layer?.backgroundColor = item.diagram?.backgroundColor
+        box.layer?.cornerRadius = theme.codeCornerRadius
+        canvas.diagram = item.diagram
+    }
+
+    override func layout() {
+        super.layout()
+        guard let diagram = item?.diagram, let layout = rowLayout else { return }
+        let pad = theme.codePadding
+        let (scale, size) = Self.fit(diagram, width: layout.textWidth, theme: theme)
+        let height = size.height + 2 * pad
+        box.frame = NSRect(x: layout.left, y: layout.top, width: layout.textWidth, height: height)
+        scroll.frame = box.bounds
+        content.frame = NSRect(x: 0, y: 0, width: max(layout.textWidth, size.width + 2 * pad), height: height)
+        canvas.frame = NSRect(
+            x: max(pad, (layout.textWidth - size.width) / 2).rounded(), y: pad, width: size.width, height: size.height)
+        canvas.scale = scale
+    }
+
+    override var searchDiagram: SumiDiagramCanvas? {
+        item?.diagram == nil ? nil : canvas
+    }
+}
+
+/// A view whose y axis points down.
+private final class SumiFlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+/// Draws a diagram.
+final class SumiDiagramCanvas: NSView {
+    var diagram: SumiDiagram? {
+        didSet {
+            guard diagram !== oldValue else { return }
+            selection = nil
+            needsDisplay = true
+        }
+    }
+    /// Points to the diagram's unit.
+    var scale: CGFloat = 1 {
+        didSet { if scale != oldValue { needsDisplay = true } }
+    }
+    /// The part of a label that the find bar selected.
+    var selection: (text: Int, range: NSRange)? {
+        didSet { if selection != nil || oldValue != nil { needsDisplay = true } }
+    }
+    /// Copies the diagram's source.
+    var onCopy: (() -> Void)?
+
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let diagram, let context = NSGraphicsContext.current?.cgContext else { return }
+        context.setFillColor(diagram.backgroundColor)
+        context.fill(bounds)
+        var marked: [Int: NSAttributedString] = [:]
+        if let selection, diagram.texts.indices.contains(selection.text),
+           NSMaxRange(selection.range) <= diagram.texts[selection.text].length {
+            let text = NSMutableAttributedString(attributedString: diagram.texts[selection.text])
+            text.addAttributes(
+                [.backgroundColor: NSColor.selectedTextBackgroundColor, .foregroundColor: NSColor.selectedTextColor],
+                range: selection.range)
+            marked[selection.text] = text
+        }
+        diagram.draw(in: context, scale: scale, marked: marked)
+    }
+
+    /// The frame of `range` of the label at `index`.
+    func rect(of range: NSRange, inText index: Int) -> CGRect? {
+        diagram?.rect(of: range, inText: index, scale: scale)
+    }
+
+    /// Draws the part of the diagram around `range` of the label at `index`
+    /// for the find bar: over its yellow indicator, dark text alone.
+    func drawCharacters(in range: NSRange, ofText index: Int, indicator: Bool) {
+        guard let diagram, let rect = rect(of: range, inText: index), let context = NSGraphicsContext.current?.cgContext
+        else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: rect)
+        guard indicator else {
+            diagram.draw(in: context, scale: scale)
+            return
+        }
+        let text = NSMutableAttributedString(attributedString: diagram.texts[index])
+        text.addAttribute(.foregroundColor, value: NSColor.black, range: NSRange(location: 0, length: text.length))
+        diagram.drawText(text, at: index, in: context, scale: scale)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        let item = NSMenuItem(title: "Copy", action: #selector(copySource), keyEquivalent: "")
+        item.target = self
+        menu.addItem(item)
+        return menu
+    }
+
+    @objc private func copySource() {
+        onCopy?()
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .image }
+    override func accessibilityLabel() -> String? { diagram?.layout.label }
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        [NSAccessibilityCustomAction(name: "Copy") { [weak self] in
+            self?.onCopy?()
+            return true
+        }]
     }
 }
 #endif

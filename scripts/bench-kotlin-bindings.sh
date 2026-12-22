@@ -39,7 +39,7 @@ fi
 stdlib="$(dirname "$KOTLINC")/../lib/kotlin-stdlib.jar"
 
 target="$root/target/jni"
-cargo build --release -p sumi-ffi --no-default-features --features jni,highlight,math \
+cargo build --release -p sumi-ffi --no-default-features --features jni,highlight,math,diagrams \
   --target-dir "$target"
 
 bench="$root/bindings-tests/kotlin/Bench.kt"

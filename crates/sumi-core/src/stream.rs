@@ -36,6 +36,12 @@
 //! falls back to a full parse of the active part when a line could close
 //! the fence.
 //!
+//! # Diagrams
+//!
+//! With [`ParseOptions::diagrams`], a diagram at the end of the document
+//! whose fence is still open is reported as a code block, which append mode
+//! extends. It becomes a diagram when the closing fence arrives.
+//!
 //! # Optimistic inline markers
 //!
 //! With [`ParseOptions::optimistic_inline`], the last unfrozen paragraph or
@@ -486,6 +492,9 @@ impl StreamParser {
         }
         self.active = active;
         if !last {
+            if self.options.diagrams {
+                self.hold_open_diagram();
+            }
             if self.append_mode {
                 self.open_code = self
                     .active
@@ -576,6 +585,26 @@ impl StreamParser {
             frozen_len: to_u32(self.frozen.len()),
             revised: Vec::new(),
         })
+    }
+
+    /// Reports a diagram at the end of the document as a code block while its
+    /// fence is open.
+    fn hold_open_diagram(&mut self) {
+        let Some(block) = self.active.last_mut() else {
+            return;
+        };
+        if block.kind != BlockKind::Diagram {
+            return;
+        }
+        let source = usize::try_from(block.id >> 8)
+            .ok()
+            .and_then(|start| self.buf.get(start..));
+        if source.is_some_and(|source| !fence_closed(source)) {
+            block.kind = BlockKind::CodeBlock {
+                language: Some("mermaid".to_owned()),
+                fenced: true,
+            };
+        }
     }
 
     /// Re-renders the last active block with its open inline markers
@@ -717,6 +746,21 @@ impl StreamParser {
         }
         revised
     }
+}
+
+/// Whether the fenced code block at the start of `src`, the last block of
+/// the source, has its closing fence. The block may be inside lists and
+/// block quotes, whose markers come before each line.
+fn fence_closed(src: &str) -> bool {
+    let bytes = src.trim_start_matches(' ').as_bytes();
+    let Some(&fence) = bytes.first() else {
+        return false;
+    };
+    let length = bytes.iter().take_while(|&&b| b == fence).count();
+    src.lines().skip(1).any(|line| {
+        let line = line.trim_start_matches(['>', ' ', '\t']).trim_end();
+        line.len() >= length && line.bytes().all(|b| b == fence)
+    })
 }
 
 /// Returns the index of the first top-level segment that stays unfrozen, or

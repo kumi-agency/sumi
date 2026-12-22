@@ -24,6 +24,7 @@ internal object SumiNative {
     private const val OPTIMISTIC_INLINE = 2
     private const val HIGHLIGHT_CODE = 4
     private const val MATH = 8
+    private const val DIAGRAMS = 16
 
     fun flags(options: ParseOptions?): Int {
         if (options == null) return 0
@@ -32,6 +33,7 @@ internal object SumiNative {
         if (options.optimisticInline) flags = flags or OPTIMISTIC_INLINE
         if (options.highlightCode) flags = flags or HIGHLIGHT_CODE
         if (options.math) flags = flags or MATH
+        if (options.diagrams) flags = flags or DIAGRAMS
         return flags
     }
 
@@ -48,6 +50,15 @@ internal object SumiNative {
     @JvmStatic external fun highlightLanguages(): ByteArray?
 
     @JvmStatic external fun mathLayout(latex: ByteArray, display: Boolean): ByteArray?
+
+    @JvmStatic external fun diagramLayout(
+        source: ByteArray,
+        text: Int,
+        secondaryText: Int,
+        background: Int,
+        accent: Int,
+        line: Int,
+    ): ByteArray?
 
     /** Returns a parser handle, or 0 if creating it failed. */
     @JvmStatic external fun parserNew(flags: Int): Long

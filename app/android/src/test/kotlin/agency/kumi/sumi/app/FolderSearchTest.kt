@@ -69,6 +69,17 @@ class FolderSearchTest {
     }
 
     @Test
+    fun searchesTheLabelsOfDiagrams() {
+        val document = parse(
+            "```mermaid\nflowchart LR\n  A[Kettle] --> B[Teapot]\n```\n\n```mermaid\nbroken kettle\n```\n",
+            ReaderDocument.parseOptions,
+        )
+        val pieces = FolderSearch.pieces(document)
+        assertEquals(listOf("Kettle", "broken kettle"), FolderSearch.search("kettle", pieces).first.map { it.snippet })
+        assertEquals(0, FolderSearch.search("flowchart", pieces).second)
+    }
+
+    @Test
     fun searchesHeadingsParagraphsCodeAndTableCellsUnderTheirHeadings() {
         val document = parse(
             "# Guide\n\nIntro words.\n\n## Setup\n\n- item words\n\n```\ncode words\n```\n\n| A | B |\n|---|---|\n| cell words | x |\n\n> quoted words\n",

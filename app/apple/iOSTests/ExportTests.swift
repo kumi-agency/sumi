@@ -25,6 +25,17 @@ final class ExportTests: XCTestCase {
         XCTAssertTrue(text.contains("let answer = 42"), text)
     }
 
+    func testExportsDiagrams() throws {
+        let markdown = "Before\n\n```mermaid\nflowchart LR\n  A[Kettle] --> B[Teapot]\n```\n\nAfter\n"
+        let html = String(decoding: try ExportFormat.html.data(markdown: markdown, title: "Tea"), as: UTF8.self)
+        XCTAssertTrue(html.contains("<figure class=\"diagram\">"))
+        XCTAssertTrue(html.contains(">Kettle</text>"))
+        let pdf = try XCTUnwrap(PDFDocument(data: ExportFormat.pdf.data(markdown: markdown, title: "Tea")))
+        let text = try XCTUnwrap(pdf.string)
+        XCTAssertTrue(text.contains("Kettle") && text.contains("Teapot"), text)
+        XCTAssertFalse(text.contains("flowchart"), "drawn, not shown as code: \(text)")
+    }
+
     func testNamesTheFileAfterTheDocument() {
         XCTAssertEqual(ExportFormat.html.fileName(for: "Guide"), "Guide.html")
         XCTAssertEqual(ExportFormat.pdf.fileName(for: "Guide"), "Guide.pdf")

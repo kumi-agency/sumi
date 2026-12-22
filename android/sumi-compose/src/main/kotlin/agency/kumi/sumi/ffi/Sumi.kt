@@ -24,7 +24,7 @@ fun setTaskChecked(markdown: String, blockId: ULong, checked: Boolean): String? 
 
 /**
  * [markdown] as one self-contained HTML page titled [title], read as SumiApp
- * reads it (with math) and with highlighted code. Headings get GitHub-style
+ * reads it (with math and diagrams) and with highlighted code. Headings get GitHub-style
  * ids, and the built-in style sheet follows light and dark mode; [css]
  * replaces it when given. [forPrint] keeps its light look alone, for paper
  * and PDF.
@@ -64,6 +64,27 @@ fun highlightLanguages(): List<String> = FlatDecoder.decode(SumiNative.highlight
 @Throws(MathException::class)
 fun mathLayout(latex: String, display: Boolean): MathLayout =
     FlatDecoder.decode(SumiNative.mathLayout(latex.encodeToByteArray(), display)) { mathLayout() }
+
+/**
+ * Lays out a Mermaid diagram, the text of a [BlockKind.Diagram] block, in
+ * the colors of [palette]. Throws [DiagramException] when the source has a
+ * mistake, or is of a kind that is not supported; show it as code then.
+ *
+ * Most take a few milliseconds, but one with hundreds of nodes can take a
+ * second, so call this off the main thread.
+ */
+@Throws(DiagramException::class)
+fun diagramLayout(source: String, palette: DiagramPalette): DiagramLayout =
+    FlatDecoder.decode(
+        SumiNative.diagramLayout(
+            source.encodeToByteArray(),
+            palette.text.toInt(),
+            palette.secondaryText.toInt(),
+            palette.background.toInt(),
+            palette.accent.toInt(),
+            palette.line.toInt(),
+        ),
+    ) { diagramLayout() }
 
 /**
  * Incremental parser for streaming Markdown, such as LLM output.

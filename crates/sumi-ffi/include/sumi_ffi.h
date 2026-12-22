@@ -34,7 +34,7 @@ extern "C" {
 #endif
 
 /* The flat format version that these declarations go with. */
-#define SUMI_FORMAT_VERSION 2
+#define SUMI_FORMAT_VERSION 3
 
 /* Option bits for sumi_parse and sumi_parser_new. Unknown bits are ignored. */
 /* Soft line breaks become newlines rather than spaces. */
@@ -45,6 +45,8 @@ extern "C" {
 #define SUMI_HIGHLIGHT_CODE 4u
 /* LaTeX math: $...$, $$...$$ and math code blocks. */
 #define SUMI_MATH 8u
+/* Mermaid diagrams: mermaid code blocks become diagram blocks. */
+#define SUMI_DIAGRAMS 16u
 
 /* A response in the flat format, owned by the caller. */
 typedef struct SumiBuffer {
@@ -82,6 +84,26 @@ SumiBuffer sumi_highlight_code(const uint8_t *code, size_t code_len,
  * true. Returns a math result: a MathLayout, or the error message when the
  * formula is invalid. */
 SumiBuffer sumi_math_layout(const uint8_t *latex, size_t latex_len, bool display);
+
+/* The colors of a diagram, as 0xRRGGBBAA. */
+typedef struct SumiDiagramPalette {
+    /* The color of text. Light text gives the diagram a dark look. */
+    uint32_t text;
+    /* The color of less important text. */
+    uint32_t secondary_text;
+    /* The color behind the diagram. */
+    uint32_t background;
+    /* The color of borders and highlights, such as that of links. */
+    uint32_t accent;
+    /* The color of thin lines, such as rules. */
+    uint32_t line;
+} SumiDiagramPalette;
+
+/* Lays out a Mermaid diagram. Returns a diagram result: a DiagramLayout, or
+ * the error message when the source has a mistake or is of a kind that is
+ * not supported. */
+SumiBuffer sumi_diagram_layout(const uint8_t *source, size_t source_len,
+                               SumiDiagramPalette palette);
 
 /* markdown as one self-contained HTML page titled title, with highlighted
  * code; css replaces the built-in style sheet when it is not empty, and
