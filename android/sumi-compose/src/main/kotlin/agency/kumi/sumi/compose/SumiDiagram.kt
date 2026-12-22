@@ -228,8 +228,12 @@ private class DiagramLine(private val text: DiagramItem.Text) {
             paint.textSize = text.size
             paint.color = SumiDiagram.argb(text.color)
             paint.isUnderlineText = run.underline
-            val style = (if (run.bold) Typeface.BOLD else 0) or (if (run.italic) Typeface.ITALIC else 0)
-            paint.typeface = if (style == 0) Typeface.DEFAULT else Typeface.create(Typeface.DEFAULT, style)
+            paint.typeface = when {
+                run.bold && run.italic -> Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+                run.bold -> Typeface.DEFAULT_BOLD
+                run.italic -> Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+                else -> Typeface.DEFAULT
+            }
             Run(run.text, paint, width).also { width += paint.measureText(run.text) }
         }
         start = when (text.anchor) {
