@@ -92,9 +92,9 @@ public final class SumiRenderer {
     /// alternative text.
     public let images: SumiImageStore
 
-    /// Resolves a color for the view's appearance. Formulas and
-    /// diagrams are drawn in fixed colors, which do not follow dynamic ones
-    /// by themselves: the views set this, and draw them again when their appearance changes
+    /// Resolves a color for the view's appearance. Formulas and diagrams are
+    /// drawn in fixed colors, which do not follow dynamic ones by themselves:
+    /// the views set this, and draw them again when their appearance changes
     /// (call ``invalidateAll()`` then).
     public var resolveColor: (PlatformColor) -> CGColor = { $0.cgColor }
 

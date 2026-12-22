@@ -5,11 +5,15 @@ import agency.kumi.sumi.app.reader.ReaderDocument
 import agency.kumi.sumi.app.reader.SearchHit
 import agency.kumi.sumi.app.reader.SearchPiece
 import agency.kumi.sumi.ffi.parse
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+// Diagrams keep their labels in an Android cache, which needs Robolectric.
+@RunWith(AndroidJUnit4::class)
 class FolderSearchTest {
     private fun piece(text: String, block: Long = 1, heading: String? = null) = SearchPiece(block.toULong(), text, heading)
 

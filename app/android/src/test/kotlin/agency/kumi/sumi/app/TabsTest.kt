@@ -62,7 +62,12 @@ class TabsTest {
     private fun waitForDocument(scenario: ActivityScenario<MainActivity>, title: String) {
         val model = model(scenario)
         try {
-            compose.waitUntil(10_000) { model.document?.title == title && !model.isLoading }
+            compose.waitUntil(10_000) {
+                // The file is read on another thread and its document is set
+                // from the main looper, which runs only while idling here.
+                compose.waitForIdle()
+                model.document?.title == title && !model.isLoading
+            }
         } catch (e: ComposeTimeoutException) {
             throw AssertionError(
                 "wanted $title; document ${model.document?.title}, loading ${model.isLoading}, " +
