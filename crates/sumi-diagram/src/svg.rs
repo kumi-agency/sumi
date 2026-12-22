@@ -757,8 +757,10 @@ fn shape(node: &Node<'_>) -> Option<Vec<PathCommand>> {
         "polygon" | "polyline" => {
             let numbers = geometry::numbers(node.attr("points")?);
             let points: Vec<(f32, f32)> = numbers
-                .chunks_exact(2)
-                .map(|pair| (pair[0], pair[1]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[x, y]| (x, y))
                 .collect();
             geometry::polyline(&points, node.name == "polygon")
         }
