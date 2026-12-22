@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -304,12 +303,11 @@ internal fun DiagramBlock(
         SumiDiagram.cached(source, palette)
             ?: if (source.length <= IMMEDIATE_SOURCE) SumiDiagram.layout(source, palette) else null
     }
-    val late by produceState<Triple<String, DiagramPalette, Result<DiagramLayout>>?>(null, source, palette) {
-        if (ready == null) {
-            value = Triple(source, palette, withContext(Dispatchers.Default) { SumiDiagram.layout(source, palette) })
-        }
+    var late by remember(source, palette) { mutableStateOf<Result<DiagramLayout>?>(null) }
+    LaunchedEffect(source, palette) {
+        if (ready == null) late = withContext(Dispatchers.Default) { SumiDiagram.layout(source, palette) }
     }
-    val result = ready ?: late?.takeIf { it.first == source && it.second == palette }?.third
+    val result = ready ?: late
     val shape = RoundedCornerShape(theme.codeCornerRadius)
     if (result == null) {
         Box(Modifier.fillMaxWidth().height(160.dp).clip(shape).background(theme.codeBackgroundColor))
