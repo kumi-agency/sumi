@@ -350,26 +350,30 @@ internal fun DiagramBlock(
                 ),
             )
         }
-        Canvas(
+        Box(
             Modifier
                 .horizontalScroll(rememberScrollState())
-                .testTag("sumi-diagram-scroll")
                 .pointerInput(onCopy) { detectTapGestures(onLongPress = { onCopy() }) }
-                .padding(theme.codePadding)
-                .bringIntoViewRequester(requester)
-                .onSizeChanged { placed = true }
-                .size(
-                    with(density) { (layout.width * scale).toDp() },
-                    with(density) { (layout.height * scale).toDp() },
-                )
-                .semantics {
-                    contentDescription = layout.label
-                    role = Role.Image
-                    customActions = listOf(CustomAccessibilityAction("Copy source") { onCopy(); true })
-                }
-                .testTag("sumi-diagram"),
+                .testTag("sumi-diagram-scroll"),
         ) {
-            drawIntoCanvas { SumiDiagram.draw(it.nativeCanvas, layout, scale, find, theme) }
+            Canvas(
+                Modifier
+                    .padding(theme.codePadding)
+                    .bringIntoViewRequester(requester)
+                    .onSizeChanged { placed = true }
+                    .size(
+                        with(density) { (layout.width * scale).toDp() },
+                        with(density) { (layout.height * scale).toDp() },
+                    )
+                    .semantics {
+                        contentDescription = layout.label
+                        role = Role.Image
+                        customActions = listOf(CustomAccessibilityAction("Copy source") { onCopy(); true })
+                    }
+                    .testTag("sumi-diagram"),
+            ) {
+                drawIntoCanvas { SumiDiagram.draw(it.nativeCanvas, layout, scale, find, theme) }
+            }
         }
     }
 }

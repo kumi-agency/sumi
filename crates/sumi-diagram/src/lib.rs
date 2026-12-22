@@ -24,7 +24,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-#[cfg_attr(not(feature = "layout"), allow(dead_code))]
+#[cfg(feature = "layout")]
 mod color;
 #[cfg(feature = "layout")]
 mod engine;
@@ -32,9 +32,18 @@ mod engine;
 mod geometry;
 #[cfg(feature = "layout")]
 mod svg;
+#[cfg(feature = "layout")]
 mod svg_out;
 
+#[cfg(feature = "layout")]
 pub use svg_out::to_svg;
+
+/// Without the `layout` feature there is no layout to write, and this keeps
+/// the code that would write it out of the build.
+#[cfg(not(feature = "layout"))]
+pub fn to_svg(_layout: &DiagramLayout) -> String {
+    String::new()
+}
 
 /// A laid out diagram.
 ///
@@ -267,6 +276,9 @@ impl std::error::Error for DiagramError {}
 
 /// Sources longer than this many bytes are refused rather than laid out.
 pub const MAX_SOURCE_LEN: usize = 32 * 1024;
+
+/// Whether this build can lay out diagrams: it has the `layout` feature.
+pub const AVAILABLE: bool = cfg!(feature = "layout");
 
 /// Lays out `source`, a Mermaid diagram without its code fence, in the
 /// colors of `palette`.

@@ -458,7 +458,11 @@ impl Flat for Result<DiagramLayout, DiagramError> {
         match self {
             Ok(layout) => {
                 buf.push(tag::DIAGRAM_OK);
-                layout.write(buf);
+                // Never reached without the feature; this keeps the code
+                // that writes layouts out of such a build.
+                if sumi_diagram::AVAILABLE {
+                    layout.write(buf);
+                }
             }
             Err(e) => {
                 buf.push(tag::DIAGRAM_ERROR);

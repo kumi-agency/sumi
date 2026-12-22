@@ -218,7 +218,10 @@ impl<'o> Exporter<'o> {
         if self.options.math && language.eq_ignore_ascii_case("math") {
             return format!("{}\n", math(code.trim_end_matches('\n'), Math::Block));
         }
-        if self.options.diagrams && language.eq_ignore_ascii_case("mermaid") {
+        if sumi_diagram::AVAILABLE
+            && self.options.diagrams
+            && language.eq_ignore_ascii_case("mermaid")
+        {
             if let Some(figure) = self.diagram(code) {
                 return figure;
             }
